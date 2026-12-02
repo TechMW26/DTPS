@@ -53,7 +53,7 @@ export default function AvailabilityPage() {
   // Redirect if not a dietitian
   useEffect(() => {
     if (session && session.user?.role !== 'dietitian') {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, router]);
 

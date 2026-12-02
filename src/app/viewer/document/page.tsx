@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Download, AlertCircle, Loader2, FileText } from 'lucide-react';
 import {
@@ -77,7 +78,7 @@ function DocumentViewerContent() {
           <AlertCircle className="w-12 h-12 mx-auto mb-4 text-red-400" />
           <h2 className="text-lg font-semibold mb-2">Document Unavailable</h2>
           <p className="text-gray-500 mb-6">The document could not be loaded. It may have been removed or the link is invalid.</p>
-          <Button onClick={() => router.back()} variant="outline">
+          <Button onClick={() => goBack(router, '/')} variant="outline">
             <ArrowLeft className="w-4 h-4 mr-2" /> Go Back
           </Button>
         </div>
@@ -94,7 +95,7 @@ function DocumentViewerContent() {
       {/* Top bar */}
       <header className="bg-white border-b px-4 py-3 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <Button variant="ghost" size="sm" onClick={() => router.back()} className="h-8 w-8 p-0 shrink-0">
+          <Button variant="ghost" size="sm" onClick={() => goBack(router, '/')} className="h-8 w-8 p-0 shrink-0">
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div className="min-w-0">

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, use } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { formatTimeIST } from '@/lib/utils/formatDateIST';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -336,7 +337,7 @@ export default function EditMealPlanPage({ params }: { params: Promise<{ id: str
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
-          <Button className="mt-4" onClick={() => router.back()}>
+          <Button className="mt-4" onClick={() => goBack(router, '/meal-plans')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Go Back
           </Button>
@@ -626,7 +627,7 @@ export default function EditMealPlanPage({ params }: { params: Promise<{ id: str
 
         {/* Actions */}
         <div className="flex justify-end gap-3">
-          <Button variant="outline" onClick={() => router.back()}>
+          <Button variant="outline" onClick={() => goBack(router, '/meal-plans')}>
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={saving}>

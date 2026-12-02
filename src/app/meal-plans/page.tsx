@@ -278,7 +278,7 @@ function MealPlansPageContent() {
           {/* {(session?.user?.role === UserRole.DIETITIAN || session?.user?.role === UserRole.ADMIN) && (
             <div className="flex gap-2">
               <Button variant="outline" className="cursor-pointer" asChild>
-                <Link href="/meal-plans/templates/create">
+                <Link href="/meal-plan-templates/create">
                   <Plus className="h-4 w-4 mr-2" />
                   Create Template
                 </Link>

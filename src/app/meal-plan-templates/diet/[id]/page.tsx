@@ -197,11 +197,11 @@ export default function DietTemplateViewPage() {
   useEffect(() => {
     if (status === 'loading') return;
     if (!session) {
-      router.push('/login');
+      router.push('/auth/signin');
       return;
     }
     if (session.user.role !== UserRole.ADMIN && session.user.role !== UserRole.DIETITIAN) {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, status, router]);
 

@@ -28,7 +28,7 @@ export default function ClientDashboard() {
   // Redirect clients to mobile dashboard
   useEffect(() => {
     if (session?.user?.role === 'client') {
-      router.push('/client-dashboard');
+      router.push('/user');
     }
   }, [session, router]);
 
@@ -155,7 +155,7 @@ export default function ClientDashboard() {
 
               <div className="pt-4">
                 <Button variant="outline" className="w-full" asChild>
-                  <Link href="/progress">View Detailed Progress</Link>
+                  <Link href="/user/progress">View Detailed Progress</Link>
                 </Button>
               </div>
             </CardContent>
@@ -253,7 +253,7 @@ export default function ClientDashboard() {
                 </Button>
 
                 <Button variant="outline" className="h-20 flex flex-col space-y-2" asChild>
-                  <Link href="/progress">
+                  <Link href="/user/progress">
                     <TrendingUp className="h-6 w-6" />
                     <span>Track Progress</span>
                   </Link>

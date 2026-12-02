@@ -106,7 +106,7 @@ export default function AppointmentConfigPage() {
 
   useEffect(() => {
     if (session?.user?.role !== 'admin') {
-      router.push('/dashboard');
+      router.push('/');
       return;
     }
     fetchConfig();

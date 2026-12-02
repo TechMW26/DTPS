@@ -3,6 +3,7 @@
 import { ReactNode, useState, useEffect } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { usePathname, useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import Link from 'next/link';
 import {
   Home,
@@ -101,7 +102,7 @@ export function MobileLayout({
     if (onBack) {
       onBack();
     } else {
-      router.back();
+      goBack(router, '/user');
     }
   };
 

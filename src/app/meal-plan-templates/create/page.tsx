@@ -284,7 +284,7 @@ export default function CreateMealPlanTemplatePage() {
     }
 
     if (session.user.role !== UserRole.ADMIN && session.user.role !== UserRole.DIETITIAN) {
-      router.push('/dashboard');
+      router.push('/');
       return;
     }
   }, [session, router]);

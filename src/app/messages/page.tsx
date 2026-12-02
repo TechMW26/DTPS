@@ -1941,7 +1941,7 @@ function ClientMessagesUI() {
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 safe-area-bottom z-50">
         <div className="grid grid-cols-5 h-16">
           <Link
-            href="/client-dashboard"
+            href="/user"
             className="flex flex-col items-center justify-center text-gray-400 hover:text-gray-600 active:bg-gray-50 transition-colors"
           >
             <Home className="h-6 w-6 mb-1" />
@@ -1960,7 +1960,7 @@ function ClientMessagesUI() {
             </div>
           </button>
           <Link
-            href="/progress"
+            href="/user/progress"
             className="flex flex-col items-center justify-center text-gray-400 hover:text-gray-600 active:bg-gray-50 transition-colors"
           >
             <TrendingUp className="h-6 w-6 mb-1" />

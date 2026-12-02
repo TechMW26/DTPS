@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { formatTimeIST } from '@/lib/utils/formatDateIST';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -159,7 +160,7 @@ export default function CreatePlanTemplateBasicPage() {
   useEffect(() => {
     if (!session) return;
     if (session.user.role !== UserRole.ADMIN && session.user.role !== UserRole.DIETITIAN) {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, router]);
 
@@ -373,7 +374,7 @@ export default function CreatePlanTemplateBasicPage() {
             </div>
 
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => router.back()}><ArrowLeft className="h-4 w-4 mr-2" />Back</Button>
+              <Button variant="outline" onClick={() => goBack(router, '/meal-plan-templates')}><ArrowLeft className="h-4 w-4 mr-2" />Back</Button>
               <Button onClick={handleSave} disabled={loading || !name || !category}><Save className="h-4 w-4 mr-2" />{loading ? 'Saving...' : 'Create Template'}</Button>
             </div>
           </CardContent>

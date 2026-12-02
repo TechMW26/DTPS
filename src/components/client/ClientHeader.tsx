@@ -87,7 +87,7 @@ export default function ClientHeader({ title, showBack, onBack }: ClientHeaderPr
                 <ChevronRight className="h-6 w-6 rotate-180 text-gray-600" />
               </button>
             ) : (
-              <Link href="/client-dashboard" className="flex items-center gap-2">
+              <Link href="/user" className="flex items-center gap-2">
                 <div className="h-8 w-8 rounded-lg bg-linear-to-br from-green-500 to-teal-600 flex items-center justify-center">
                   <Heart className="h-4 w-4 text-white" />
                 </div>

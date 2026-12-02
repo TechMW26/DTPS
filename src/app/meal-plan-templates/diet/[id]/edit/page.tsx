@@ -283,7 +283,7 @@ export default function EditDietTemplatePage() {
   useEffect(() => {
     if (!session) return;
     if (session.user.role !== UserRole.ADMIN && session.user.role !== UserRole.DIETITIAN) {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, router]);
 

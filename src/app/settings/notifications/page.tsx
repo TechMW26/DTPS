@@ -17,9 +17,9 @@ export default function SendNotificationPage() {
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/auth/login');
+      router.push('/auth/signin');
     } else if (status === 'authenticated' && session?.user && !ALLOWED_ROLES.includes(session.user.role as UserRole)) {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [status, session?.user?.role, router]);
 

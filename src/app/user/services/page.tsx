@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ArrowLeft, Star, Check, Sparkles, Clock, Users, ChevronRight, Zap, Award, TrendingUp, Tag, PersonStanding, Dumbbell, Leaf, Stethoscope, Salad } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { ClientScreenSkeleton } from '@/components/client/ClientScreenSkeleton';
 
 interface ServicePlan {
@@ -123,7 +124,7 @@ export default function ServicesPage() {
         <div className={`sticky top-0 z-40 transition-colors duration-300 border-b ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-100'}`}>
         <div className="relative flex items-center justify-center px-4 py-4">
           <button aria-label="Go back"
-            onClick={() => router.back()}
+            onClick={() => goBack(router, '/user')}
             className="absolute left-4 flex items-center justify-center w-10 h-10 rounded-full hover:bg-[#3AB1A0]/10 transition-colors"
           >
             <ArrowLeft className={`w-5 h-5 ${isDarkMode ? 'text-gray-200' : 'text-gray-700'}`} />

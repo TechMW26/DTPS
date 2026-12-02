@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { 
   ArrowLeft,
@@ -182,7 +183,7 @@ export default function MobileBookAppointmentPage() {
       {/* Header */}
       <div className="bg-linear-to-r from-purple-600 via-pink-600 to-blue-600 text-white px-4 pt-safe-top pb-6">
         <div className="flex items-center gap-3 py-4">
-          <button onClick={() => step === 1 ? router.back() : setStep(step - 1)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+          <button onClick={() => step === 1 ? goBack(router, '/appointments') : setStep(step - 1)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
             <ArrowLeft className="h-6 w-6" />
           </button>
           <div>
