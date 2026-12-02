@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { useSession } from 'next-auth/react';
 import { ArrowLeft, Clock, Users } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
@@ -152,7 +153,7 @@ export default function RecipeDetailMobile({ params }: { params: Promise<{ id: s
         <div className="text-center">
           <p className="text-gray-600 mb-4">Recipe not found</p>
           <button
-            onClick={() => router.back()}
+            onClick={() => goBack(router, '/recipes')}
             className="px-6 py-2 bg-gray-900 text-white rounded-lg"
           >
             Go Back
@@ -168,7 +169,7 @@ export default function RecipeDetailMobile({ params }: { params: Promise<{ id: s
       <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm border-b border-gray-100">
         <div className="flex items-center justify-between p-4">
           <button
-            onClick={() => router.back()}
+            onClick={() => goBack(router, '/recipes')}
             className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center active:scale-95 transition-transform"
           >
             <ArrowLeft className="h-5 w-5 text-gray-700" />

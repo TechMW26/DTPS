@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useParams, useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { 
   ArrowLeft,
@@ -177,7 +178,7 @@ export default function MobileAppointmentDetailPage() {
       <div className="bg-linear-to-r from-purple-600 via-pink-600 to-blue-600 text-white px-4 pt-safe-top pb-6 shadow-xl">
         <div className="flex items-center gap-3 py-4">
           <button
-            onClick={() => router.back()}
+            onClick={() => goBack(router, '/appointments')}
             className="p-2.5 hover:bg-white/20 rounded-xl transition-all active:scale-95 backdrop-blur-sm"
           >
             <ArrowLeft className="h-6 w-6" />

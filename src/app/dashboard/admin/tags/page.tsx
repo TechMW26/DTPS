@@ -42,7 +42,7 @@ export default function AdminTagsPage() {
   // Check authorization
   useEffect(() => {
     if (session && session.user.role !== 'admin') {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, router]);
 
@@ -158,7 +158,7 @@ export default function AdminTagsPage() {
               <AlertCircle className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <h3 className="text-lg font-medium text-gray-900 mb-2">Access Denied</h3>
               <p className="text-gray-600 mb-4">You do not have permission to access this page.</p>
-              <Button onClick={() => router.push('/dashboard')}>
+              <Button onClick={() => router.push('/')}>
                 Go Back to Dashboard
               </Button>
             </CardContent>

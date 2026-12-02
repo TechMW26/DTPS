@@ -2,6 +2,7 @@
 
 import {useCallback, useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import {useSession} from 'next-auth/react';
 import {ArrowLeft, Clock, ExternalLink, Loader2, MessageSquare, RefreshCw, Star} from 'lucide-react';
 import EmbeddedFeedbackForm, {embeddedFormUrl} from '@/components/client/EmbeddedFeedbackForm';
@@ -171,7 +172,7 @@ export default function FeedbackPage() {
       <div className="mx-auto max-w-2xl">
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => goBack(router, '/user')}
           className="mb-6 inline-flex items-center gap-2 rounded-lg text-sm text-gray-600 transition hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
         >
           <ArrowLeft className="h-4 w-4" />

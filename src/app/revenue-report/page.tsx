@@ -76,7 +76,7 @@ export default function RevenueReportPage() {
     }
 
     if (session.user.role !== UserRole.ADMIN && session.user.role !== UserRole.HEALTH_COUNSELOR) {
-      router.push('/dashboard');
+      router.push('/');
       return;
     }
 

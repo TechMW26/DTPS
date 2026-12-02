@@ -11,6 +11,8 @@ import GlobalFetchInterceptor from '@/components/providers/GlobalFetchIntercepto
 import { SocketProvider } from '@/contexts/SocketContext';
 import SystemRefreshListener from '@/components/providers/SystemRefreshListener';
 import MutationOutboxProvider from '@/components/providers/MutationOutboxProvider';
+import NavigationHistoryTracker from '@/components/providers/NavigationHistoryTracker';
+import { Suspense } from 'react';
 
 interface ProvidersProps {
     children: ReactNode;
@@ -22,6 +24,9 @@ export function Providers({ children }: ProvidersProps) {
             <ServiceWorkerProvider />
             <GlobalFetchInterceptor />
             <MutationOutboxProvider />
+            <Suspense fallback={null}>
+                <NavigationHistoryTracker />
+            </Suspense>
             <SocketProvider>
                 <SystemRefreshListener />
                 <ThemeProvider>

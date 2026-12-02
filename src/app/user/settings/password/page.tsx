@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { signOut } from 'next-auth/react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -86,7 +87,7 @@ export default function ChangePasswordPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <button aria-label="Go back"
-                onClick={() => router.back()}
+                onClick={() => goBack(router, '/user/settings')}
                 className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors"
               >
                 <ArrowLeft className="h-5 w-5 text-gray-700" />
@@ -135,7 +136,7 @@ export default function ChangePasswordPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button aria-label="Go back"
-              onClick={() => router.back()}
+              onClick={() => goBack(router, '/user/settings')}
               className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors"
             >
               <ArrowLeft className="h-5 w-5 text-gray-700" />

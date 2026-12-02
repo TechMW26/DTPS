@@ -83,11 +83,11 @@ function AdminDietTemplatesPageContent() {
   useEffect(() => {
     if (status === 'loading') return;
     if (!session) {
-      router.push('/login');
+      router.push('/auth/signin');
       return;
     }
     if (session.user.role !== UserRole.ADMIN) {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, status, router]);
 

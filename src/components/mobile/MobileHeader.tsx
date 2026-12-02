@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Bell, Settings } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useUnreadCountsSafe } from '@/contexts/UnreadCountContext';
@@ -48,7 +49,7 @@ export function MobileHeader({
             )}
             {showBack && !showProfile && (
               <button
-                onClick={() => router.back()}
+                onClick={() => goBack(router, '/')}
                 className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors active:scale-95 border border-gray-200"
               >
                 <ArrowLeft className="h-5 w-5 text-gray-700" />

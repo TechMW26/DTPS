@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import UserNavBar from '@/components/client/UserNavBar';
 import { useUnreadCountsSafe } from '@/contexts/UnreadCountContext';
 import PageTransition from '@/components/animations/PageTransition';
@@ -219,7 +220,7 @@ export default function NotificationsPage() {
       <div className={`sticky top-0 z-40 transition-colors duration-300 ${isDarkMode ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-100'} border-b`}>
         <div className="relative flex items-center justify-center px-4 py-4">
           <button aria-label="Go back"
-            onClick={() => router.back()}
+            onClick={() => goBack(router, '/user')}
             className="absolute left-4 flex items-center justify-center w-10 h-10 rounded-full hover:bg-[#3AB1A0]/10 transition-colors"
           >
             <ArrowLeft className={`w-5 h-5 ${isDarkMode ? 'text-gray-300' : 'text-gray-700'}`} />

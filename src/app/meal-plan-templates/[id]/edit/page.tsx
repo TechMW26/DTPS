@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter, useParams } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -72,7 +73,7 @@ export default function EditTemplatePage() {
   useEffect(() => {
     if (!session) return;
     if (session.user.role !== UserRole.ADMIN && session.user.role !== UserRole.DIETITIAN) {
-      router.push('/dashboard');
+      router.push('/');
     }
   }, [session, router]);
 
@@ -271,7 +272,7 @@ export default function EditTemplatePage() {
 
             {/* Action Buttons */}
             <div className="flex justify-end gap-2 pt-4 border-t">
-              <Button variant="outline" onClick={() => router.back()}>
+              <Button variant="outline" onClick={() => goBack(router, '/meal-plan-templates')}>
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Cancel
               </Button>

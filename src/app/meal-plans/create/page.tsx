@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense, useMemo, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { formatTimeIST } from '@/lib/utils/formatDateIST';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -746,7 +747,7 @@ function CreateMealPlanPageContent() {
                 </span>
               )}
               <div className="ml-auto flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => router.back()}>Back</Button>
+                <Button variant="outline" size="sm" onClick={() => goBack(router, '/meal-plans')}>Back</Button>
                 <Button size="sm" onClick={handleSubmit} disabled={loading} className="bg-slate-900 text-white">
                   {loading ? 'Saving...' : 'Save Plan'}
                 </Button>
@@ -810,7 +811,7 @@ function CreateMealPlanPageContent() {
         <Card className='mt-6'>
           <DietPlanDashboard
             clientData={dietClientData}
-            onBack={() => router.back()}
+            onBack={() => goBack(router, '/meal-plans')}
             onSavePlan={handleSubmit}
           />
         </Card>

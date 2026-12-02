@@ -121,7 +121,7 @@ export function MobileBottomNav() {
       <div className={`fixed bottom-0 left-0 right-0 ${isDarkMode ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'} border-t safe-area-bottom z-40 md:hidden transition-colors duration-300`}>
         <div className="grid grid-cols-5 h-16">
           <Link
-            href="/client-dashboard"
+            href="/user"
             className={`flex flex-col items-center justify-center transition-colors duration-300 ${
               isActive('/client-dashboard') ? 'text-orange-500' : isDarkMode ? 'text-gray-400 hover:text-gray-300' : 'text-gray-400 hover:text-gray-600'
             }`}
@@ -154,7 +154,7 @@ export function MobileBottomNav() {
           </button>
 
           <Link
-            href="/progress"
+            href="/user/progress"
             className={`flex flex-col items-center justify-center transition-colors duration-300 ${
               isActive('/progress') ? 'text-orange-500' : isDarkMode ? 'text-gray-400 hover:text-gray-300' : 'text-gray-400 hover:text-gray-600'
             }`}

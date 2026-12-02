@@ -115,7 +115,7 @@ export default function BookAppointmentPage() {
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/login');
+      router.push('/client-auth/signin');
     }
   }, [status, router]);
 

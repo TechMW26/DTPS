@@ -188,7 +188,7 @@ export default function OtherPlatformPaymentsPage() {
     if (sessionStatus === 'loading') return;
 
     if (!session?.user || session.user.role !== UserRole.ADMIN) {
-      router.push('/dashboard');
+      router.push('/');
       return;
     }
 

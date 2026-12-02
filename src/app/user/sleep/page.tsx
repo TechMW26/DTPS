@@ -80,7 +80,7 @@ export default function SleepPage() {
 
     useEffect(() => {
         if (status === 'unauthenticated') {
-            router.push('/login');
+            router.push('/client-auth/signin');
         }
     }, [status, router]);
 

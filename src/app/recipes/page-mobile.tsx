@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { goBack } from '@/lib/navigation/go-back';
 import { ArrowLeft, Search, X } from 'lucide-react';
 import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -109,7 +110,7 @@ export default function RecipesListMobile() {
         <div className="flex items-center justify-between px-4 py-3">
           <div className="flex items-center flex-1">
             <button
-              onClick={() => router.back()}
+              onClick={() => goBack(router, '/')}
               className="h-10 w-10 flex items-center justify-center active:scale-95 transition-transform"
             >
               <ArrowLeft className="h-6 w-6 text-gray-600" />
