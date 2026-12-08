@@ -133,7 +133,12 @@ export async function requestFirebasePhoneOtp(
     const auth = getAuth(app);
     auth.useDeviceLanguage();
     await setPersistence(auth, inMemoryPersistence);
-    recaptchaVerifier = new RecaptchaVerifier(auth, recaptchaContainerId, {
+    // Render every attempt into a fresh element. Reusing the same element after clear()
+    // makes a resend fail with a reCAPTCHA error, which then wrongly pushes the client to WhatsApp.
+    const host = typeof document === 'undefined' ? null : document.getElementById(recaptchaContainerId);
+    if (host) host.innerHTML = '';
+    const slot = host ? host.appendChild(document.createElement('div')) : recaptchaContainerId;
+    recaptchaVerifier = new RecaptchaVerifier(auth, slot, {
         size: 'invisible',
     });
 

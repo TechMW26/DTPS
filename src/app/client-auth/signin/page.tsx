@@ -230,9 +230,13 @@ export default function ClientSignInPage() {
       setResendTimer(60);
     } catch (err) {
       console.error('Send OTP error:', err);
-      setError(err instanceof Error
+      const sendError = (err instanceof Error
         ? err.message
         : 'Failed to send OTP. Please check your connection and try again.');
+      // A failed resend does not cancel the code that was already sent, so the client can still use it.
+      setError(otpStep === 'verify'
+        ? `${sendError} If you already received a code, you can still enter it and tap Verify & Login.`
+        : sendError);
     } finally {
       setIsLoading(false);
     }

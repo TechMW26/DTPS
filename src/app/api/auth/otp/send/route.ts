@@ -56,6 +56,7 @@ async function sendWhatsappFallback(authIntent: string, fallbackReason: string) 
     const apiKey = process.env.AISENSY_API_KEY;
     const apiUrl = process.env.AISENSY_API_URL || 'https://backend.aisensy.com/campaign/t1/api/v2';
     if (!apiKey) {
+        console.error('AISensy fallback unavailable: AISENSY_API_KEY is not set', { reason: fallbackReason });
         return nativeResponseJson(
             { success: false, error: unavailableMessage },
             { status: 503 },
@@ -85,9 +86,10 @@ async function sendWhatsappFallback(authIntent: string, fallbackReason: string) 
                 }],
             }),
         });
-        await response.body?.cancel();
+        const providerReply = response.ok ? '' : (await response.text().catch(() => '')).slice(0, 300);
+        if (response.ok) await response.body?.cancel();
         if (!response.ok) {
-            console.error('AISensy fallback delivery rejected');
+            console.error('AISensy fallback delivery rejected', { status: response.status, reason: fallbackReason, reply: providerReply });
             await cancelNativeOtp(getNativeDatabase(),record.id,record.nonce);
             return nativeResponseJson(
                 { success: false, error: unavailableMessage },
@@ -95,7 +97,7 @@ async function sendWhatsappFallback(authIntent: string, fallbackReason: string) 
             );
         }
     } catch (error) {
-        console.error('AISensy fallback request failed');
+        console.error('AISensy fallback request failed', { reason: fallbackReason, error: error instanceof Error ? error.message : String(error) });
         await cancelNativeOtp(getNativeDatabase(),record.id,record.nonce);
         return nativeResponseJson(
             { success: false, error: unavailableMessage },
