@@ -897,9 +897,9 @@ export default function DietitianDashboard() {
             <CardHeader>
               <CardTitle className="flex items-center space-x-2">
                 <DollarSign className="h-5 w-5 text-green-600" />
-                <span>Payments</span>
+                <span>Recent Payments</span>
               </CardTitle>
-              <CardDescription>Payments from your assigned clients</CardDescription>
+              <CardDescription>Payments from your assigned clients in the last 3 days, including today</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">

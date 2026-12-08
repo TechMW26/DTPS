@@ -46,6 +46,7 @@ import {
 import Link from "next/link";
 import { format, formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
+import { asList } from "@/lib/utils/as-list";
 import {
   BasicInfoForm,
   type BasicInfoData,
@@ -326,6 +327,7 @@ export default function HealthCounselorClientDetailPage() {
   const [recallEntries, setRecallEntries] = useState<RecallEntry[]>([]);
   // Never save the empty placeholder rows over a recall that has not loaded yet.
   const recallLoadedRef = useRef(false);
+  const medicalLoadedRef = useRef(false);
 
   useEffect(() => {
     if (params.clientId) {
@@ -823,6 +825,7 @@ export default function HealthCounselorClientDetailPage() {
           `/api/users/${params.clientId}/medical`,
         );
         let medicalInfo = null;
+        medicalLoadedRef.current = medicalResponse.ok;
         if (medicalResponse.ok) {
           const medicalData = await medicalResponse.json();
           medicalInfo = medicalData?.medicalInfo;
@@ -830,18 +833,18 @@ export default function HealthCounselorClientDetailPage() {
 
         setMedicalData({
           medicalConditions: (
-            medicalInfo?.medicalConditions ||
-            data?.user?.medicalConditions ||
+            asList(medicalInfo?.medicalConditions) ||
+            asList(data?.user?.medicalConditions) ||
             []
           ).join(", "),
           allergies: (
-            medicalInfo?.allergies ||
-            data?.user?.allergies ||
+            asList(medicalInfo?.allergies) ||
+            asList(data?.user?.allergies) ||
             []
           ).join(", "),
           dietaryRestrictions: (
-            medicalInfo?.dietaryRestrictions ||
-            data?.user?.dietaryRestrictions ||
+            asList(medicalInfo?.dietaryRestrictions) ||
+            asList(data?.user?.dietaryRestrictions) ||
             []
           ).join(", "),
           notes: medicalInfo?.notes || data?.user?.notes || "",
@@ -853,7 +856,7 @@ export default function HealthCounselorClientDetailPage() {
             medicalInfo?.familyHistory || data?.user?.familyHistory || "",
           medication: medicalInfo?.medication || data?.user?.medication || "",
           bloodGroup: medicalInfo?.bloodGroup || data?.user?.bloodGroup || "",
-          gutIssues: medicalInfo?.gutIssues || data?.user?.gutIssues || [],
+          gutIssues: asList(medicalInfo?.gutIssues) || asList(data?.user?.gutIssues) || [],
           reports: medicalInfo?.reports || data?.user?.reports || [],
           isPregnant:
             medicalInfo?.isPregnant || data?.user?.isPregnant || false,
@@ -969,7 +972,11 @@ export default function HealthCounselorClientDetailPage() {
         return false;
       }
 
-      const medicalPayload = {
+      if (!medicalLoadedRef.current) {
+        toast.warning("Medical info could not be loaded, so it was not changed. Please refresh and try again.");
+      }
+      // Send nothing for medical when it failed to load, so blank boxes never overwrite saved details.
+      const medicalPayload = !medicalLoadedRef.current ? {} : {
         medicalConditions: medicalData.medicalConditions
           .split(",")
           .map((s) => s.trim())
