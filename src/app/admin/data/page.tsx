@@ -379,28 +379,50 @@ export default function DataManagementPage() {
     }
   };
 
+  // Large tables are exported page by page, so one big download never hits the server time or size limit.
+  const fetchModelExport = async (modelName: string, format: 'csv' | 'json', onProgress?: (done: number) => void) => {
+    const lines: string[] = [];
+    const rows: any[] = [];
+    let header = '';
+    let after = '';
+    let done = 0;
+    let unreadable = 0;
+    for (let page = 0; page < 100000; page++) {
+      const params = new URLSearchParams({ model: modelName, format, download: 'true', chunk: '1', limit: '300' });
+      if (after) params.set('after', after);
+      let res: Response | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { res = await fetch(`/api/admin/data/export?${params}`); } catch { res = null; }
+        if (res && res.status < 500) break;
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1500 * (attempt + 1)));
+      }
+      const data: any = res ? await res.json().catch(() => ({})) : {};
+      if (!res?.ok || !data.success) throw new Error(data.error || `Export stopped after ${done.toLocaleString()} records. Please check your connection and try again.`);
+      if (data.header) header = data.header;
+      if (format === 'csv') { lines.push(...data.lines); done += data.lines.length; } else { rows.push(...data.rows); done += data.rows.length; }
+      unreadable += data.unreadable || 0;
+      onProgress?.(done);
+      if (!data.next) break;
+      after = data.next;
+    }
+    return { content: format === 'csv' ? '\ufeff' + header + lines.join('') : rows, count: done, unreadable };
+  };
+
   // Export handler
   const handleExport = async (modelName: string) => {
     setExportingModel(modelName);
+    const total = models.find((m) => m.name === modelName)?.documentCount || 0;
+    const toastId = toast.loading(`Exporting ${modelName}...`);
     try {
-      const url = `/api/admin/data/export?model=${modelName}&format=${exportFormat}&download=true`;
-      const res = await fetch(url);
-
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.message || 'Export failed');
-      }
-
-      // Get filename from header or generate one
-      const disposition = res.headers.get('content-disposition');
-      let filename = `${modelName}_export.${exportFormat}`;
-      if (disposition) {
-        const match = disposition.match(/filename="(.+)"/);
-        if (match) filename = match[1];
-      }
+      const format = exportFormat;
+      const result = await fetchModelExport(modelName, format, (done) =>
+        toast.loading(`Exporting ${modelName}... ${done.toLocaleString()}${total ? ` of ${total.toLocaleString()}` : ''} records`, { id: toastId }));
+      const filename = `${modelName}_export_${new Date().toISOString().slice(0, 10)}.${format}`;
 
       // Download file
-      const blob = await res.blob();
+      const blob = format === 'csv'
+        ? new Blob([result.content as string], { type: 'text/csv;charset=utf-8' })
+        : new Blob([JSON.stringify(result.content)], { type: 'application/json' });
       const downloadUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = downloadUrl;
@@ -410,9 +432,9 @@ export default function DataManagementPage() {
       document.body.removeChild(a);
       URL.revokeObjectURL(downloadUrl);
 
-      toast.success(`${modelName} data exported successfully!`);
+      toast.success(`${modelName}: ${result.count.toLocaleString()} records exported${result.unreadable ? ` (${result.unreadable} records had a stored file that could not be read)` : ''}`, { id: toastId });
     } catch (error: any) {
-      toast.error(error.message || 'Export failed');
+      toast.error(error.message || 'Export failed', { id: toastId });
     } finally {
       setExportingModel(null);
     }
