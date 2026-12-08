@@ -67,6 +67,7 @@ import {
 import Link from "next/link";
 import { format, formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
+import { asList } from "@/lib/utils/as-list";
 import { logHistory, generateChangeDetails } from "@/lib/utils/history";
 import {
   BasicInfoForm,
@@ -604,6 +605,7 @@ export default function ClientDetailPage() {
   // and the empty placeholder rows must never be saved over a recall that has not loaded.
   const recallDirtyRef = useRef(false);
   const recallLoadedRef = useRef(false);
+  const medicalLoadedRef = useRef(false);
   const editRecallEntries = (entries: RecallEntry[]) => {
     if (entries.some((e) => String(e.food || "").trim())) recallDirtyRef.current = true;
     setRecallEntries(entries);
@@ -1694,6 +1696,7 @@ export default function ClientDetailPage() {
         }
 
         let medicalInfo = null;
+        if (medicalResponse?.ok) medicalLoadedRef.current = true;
         if (medicalResponse?.ok) {
           const medicalData = await medicalResponse.json();
           medicalInfo = medicalData?.medicalInfo;
@@ -1701,12 +1704,12 @@ export default function ClientDetailPage() {
 
         // Get medical arrays for client state (for filtering recipes)
         const medicalConditionsArr =
-          medicalInfo?.medicalConditions || data?.user?.medicalConditions || [];
+          asList(medicalInfo?.medicalConditions) || asList(data?.user?.medicalConditions) || [];
         const allergiesArr =
-          medicalInfo?.allergies || data?.user?.allergies || [];
+          asList(medicalInfo?.allergies) || asList(data?.user?.allergies) || [];
         const dietaryRestrictionsArr =
-          medicalInfo?.dietaryRestrictions ||
-          data?.user?.dietaryRestrictions ||
+          asList(medicalInfo?.dietaryRestrictions) ||
+          asList(data?.user?.dietaryRestrictions) ||
           [];
 
         // Update client state with medical data so PlanningSection can filter recipes
@@ -1731,7 +1734,7 @@ export default function ClientDetailPage() {
             medicalInfo?.familyHistory || data?.user?.familyHistory || "",
           medication: medicalInfo?.medication || data?.user?.medication || "",
           bloodGroup: medicalInfo?.bloodGroup || data?.user?.bloodGroup || "",
-          gutIssues: medicalInfo?.gutIssues || data?.user?.gutIssues || [],
+          gutIssues: asList(medicalInfo?.gutIssues) || asList(data?.user?.gutIssues) || [],
           reports: medicalInfo?.reports || data?.user?.reports || [],
           isPregnant:
             medicalInfo?.isPregnant || data?.user?.isPregnant || false,
@@ -1923,7 +1926,11 @@ export default function ClientDetailPage() {
       );
 
       // 3. Save medical data to separate endpoint
-      const medicalPayload = {
+      if (!medicalLoadedRef.current) {
+        toast.warning("Medical info could not be loaded, so it was not changed. Please refresh and try again.");
+      }
+      // Send nothing for medical when it failed to load, so blank boxes never overwrite saved details.
+      const medicalPayload = !medicalLoadedRef.current ? {} : {
         medicalConditions: medicalData.medicalConditions
           .split(",")
           .map((s) => s.trim())

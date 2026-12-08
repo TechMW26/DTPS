@@ -47,8 +47,28 @@ const DARK: [number, number, number] = [41, 37, 36];
 const MUTED: [number, number, number] = [120, 113, 108];
 const BORDER: [number, number, number] = [225, 223, 220];
 
+/**
+ * The built-in PDF font cannot draw emojis, so they print as junk characters.
+ * Swap curly quotes, dashes and bullets for plain ones, drop emojis and markdown markers.
+ */
+export function pdfSafeText(input: unknown): string {
+  return String(input ?? '')
+    .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u2033]/g, '"')
+    .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[\u2022\u25CF\u25AA\u25E6\u2023]/g, '-')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '')
+    .replace(/[\u2190-\u21FF\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\u200B-\u200D\uFE0E\uFE0F\u20E3]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 function value(value: unknown, fallback = '-'): string {
-  const text = String(value ?? '').trim();
+  const text = pdfSafeText(value);
   return text || fallback;
 }
 
@@ -211,7 +231,7 @@ export function buildDietPlanPdf(pdf: jsPDF, input: DietPlanPdfInput): jsPDF {
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(9);
       pdf.roundedRect(MARGIN, y, CONTENT_WIDTH, 13, 2, 2, 'F');
-      pdf.text(`PLAN ON HOLD${day.holdReason ? `: ${day.holdReason}` : ''}`, MARGIN + 4, y + 8);
+      pdf.text(`PLAN ON HOLD${day.holdReason ? `: ${pdfSafeText(day.holdReason)}` : ''}`, MARGIN + 4, y + 8);
       y += 19;
       return;
     }
@@ -289,7 +309,7 @@ export function buildDietPlanPdf(pdf: jsPDF, input: DietPlanPdfInput): jsPDF {
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7.5);
         const foodLines = pdf.splitTextToSize(value(food.food), columns[0].width - 6) as string[];
-        const noteLines = food.note ? (pdf.splitTextToSize(`Note: ${food.note}`, columns[0].width - 6) as string[]) : [];
+        const noteLines = food.note ? (pdf.splitTextToSize(`Note: ${pdfSafeText(food.note)}`, columns[0].width - 6) as string[]) : [];
         const rowHeight = Math.max(8, foodLines.length * 3.2 + noteLines.length * 2.8 + 3);
         if (y + rowHeight > BOTTOM_LIMIT) {
           addPage();
