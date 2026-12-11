@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { UserRole, UserStatus } from "@/types";
 import { useDataRefresh, emitDataChange, DataEventTypes } from "@/lib/events/useDataRefresh";
+import { BulkTransferDialog } from "@/components/admin/BulkTransferDialog";
 
 interface Dietitian {
   _id: string;
@@ -38,6 +39,7 @@ export default function AdminDietitiansPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Dietitian | null>(null);
   const [saving, setSaving] = useState(false);
+  const [transfer, setTransfer] = useState<{ staffId: string; intro?: string } | null>(null);
 
   const [form, setForm] = useState({
     email: "",
@@ -195,6 +197,12 @@ export default function AdminDietitiansPage() {
       // Emit event for real-time updates
       emitDataChange(DataEventTypes.DIETITIANS_UPDATED);
 
+      // Someone who leaves must not keep clients: offer to move them right away.
+      const leaving = data.find(s => s._id === id);
+      if (newStatus === 'inactive' && (leaving?.clientCount || 0) > 0) {
+        setTransfer({ staffId: id, intro: `${leaving?.firstName || 'This dietitian'} is now inactive and still has ${leaving?.clientCount} client(s). Transfer them now so no client is left without a dietitian.` });
+      }
+
       // Refresh full list to ensure consistency
       await fetchDietitians();
     } catch (e: any) {
@@ -277,6 +285,9 @@ export default function AdminDietitiansPage() {
                             Dashboard
                           </Button>
                           <Button variant="outline" size="sm" onClick={() => openEdit(u)}>Edit</Button>
+                          {(u.clientCount || 0) > 0 && (
+                            <Button variant="outline" size="sm" onClick={() => setTransfer({ staffId: u._id })}>Transfer Clients</Button>
+                          )}
                           <Button
                             variant={u.status === 'active' ? 'destructive' : 'default'}
                             size="sm"
@@ -294,6 +305,14 @@ export default function AdminDietitiansPage() {
             )}
           </CardContent>
         </Card>
+
+        <BulkTransferDialog
+          staffId={transfer?.staffId || null}
+          open={Boolean(transfer)}
+          onOpenChange={(next) => { if (!next) setTransfer(null); }}
+          intro={transfer?.intro}
+          onDone={() => { emitDataChange(DataEventTypes.DIETITIANS_UPDATED); fetchDietitians(); }}
+        />
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent>

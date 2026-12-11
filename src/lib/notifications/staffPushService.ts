@@ -429,6 +429,30 @@ export async function notifyAssignmentChanges(params: {
     }
 }
 
+// One push for a bulk transfer instead of one per client. Repeated batches in the same minute are deduped.
+export async function notifyBulkAssignment(params: {
+    recipientUserId: string;
+    role: 'dietitian' | 'health_counselor';
+    count: number;
+    firstClientId: string;
+    timestamp?: Date;
+}): Promise<void> {
+    const { recipientUserId, role, count, firstClientId, timestamp = new Date() } = params;
+    const recipientRole = role === 'dietitian' ? UserRole.DIETITIAN : UserRole.HEALTH_COUNSELOR;
+    await sendStaffPushNotification({
+        recipientUserId,
+        recipientRole,
+        title: 'New Clients Assigned',
+        body: `${count} client${count === 1 ? '' : 's'} transferred to you \u2022 Time: ${formatTimestamp(timestamp)}`,
+        actionType: 'assigned',
+        clientId: firstClientId,
+        clickAction: role === 'dietitian' ? '/dietician/clients' : '/health-counselor/clients',
+        dedupeKey: `bulk-assignment:${recipientUserId}:${Math.floor(timestamp.getTime() / 60000)}`,
+        data: { assignmentRole: role, assignmentLevel: 'bulk' },
+        timestamp,
+    });
+}
+
 export async function notifyMealPictureUploaded(params: {
     clientId: string;
     clientName?: string;
