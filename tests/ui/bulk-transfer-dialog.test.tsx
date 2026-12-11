@@ -18,7 +18,20 @@ import {BulkTransferDialog} from '@/components/admin/BulkTransferDialog';
 const clients = Array.from({length: 30}, (_, i) => ({_id: String(i).padStart(24, '0'), name: `Client ${i}`, clientCode: `C-${i}`, clientStatus: 'active', isPrimary: true}));
 const options = {staff: {_id: 'a'.repeat(24), name: 'Old Dt', role: 'dietitian', status: 'inactive'}, clients, targets: [{_id: 'b'.repeat(24), name: 'New Dt', email: 'new@x.com'}]};
 
-test('loads the clients, moves them in batches of 25 and keeps failures selected for a retry', async () => {
+const B = 'b'.repeat(24), C = 'c'.repeat(24);
+const twoTargets = [{_id: B, name: 'New Dt', email: 'new@x.com'}, {_id: C, name: 'Other Dt', email: ''}];
+
+test('nothing is picked up front; the dropdown appears once a client is ticked', async () => {
+  global.fetch = jest.fn(async () => ({ok: true, json: async () => options})) as any;
+  render(<BulkTransferDialog staffId={'a'.repeat(24)} open onOpenChange={() => undefined} />);
+  expect(await screen.findByText('0 of 30 clients selected')).toBeTruthy();
+  expect(screen.queryByLabelText('Transfer to')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Select Client 3'));
+  expect(screen.getByText('Transfer the 1 selected client to')).toBeTruthy();
+  expect(screen.getByLabelText('Transfer to')).toBeTruthy();
+});
+
+test('Select all moves everyone in batches of 25 and keeps failures selected for a retry', async () => {
   const posts: any[] = [];
   global.fetch = jest.fn(async (_url: string, init?: any) => {
     if (!init) return {ok: true, json: async () => options};
@@ -31,32 +44,42 @@ test('loads the clients, moves them in batches of 25 and keeps failures selected
   const onDone = jest.fn();
   render(<BulkTransferDialog staffId={'a'.repeat(24)} open onOpenChange={() => undefined} onDone={onDone} />);
 
-  expect(await screen.findByText('30 of 30 clients selected')).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', {name: 'Select all'}));
+  expect(screen.getByText('30 of 30 clients selected')).toBeTruthy();
   const button = screen.getByRole('button', {name: 'Transfer 30 clients'}) as HTMLButtonElement;
   expect(button.disabled).toBe(true);
-  fireEvent.change(screen.getByLabelText('Transfer to'), {target: {value: 'b'.repeat(24)}});
+  fireEvent.change(screen.getByLabelText('Transfer to'), {target: {value: B}});
   fireEvent.click(screen.getByRole('button', {name: 'Transfer 30 clients'}));
 
   await waitFor(() => expect(onDone).toHaveBeenCalled());
   expect(posts.map(p => p.clientIds.length)).toEqual([25, 5]);
-  expect(posts.every(p => p.toId === 'b'.repeat(24))).toBe(true);
+  expect(posts.every(p => p.toId === B)).toBe(true);
   expect(await screen.findByText(/Client 29: Client is no longer assigned/)).toBeTruthy();
   expect(screen.getByText('1 of 1 clients selected')).toBeTruthy();
 });
 
-test('unticked clients are not sent', async () => {
+test('different clients can go to different dietitians, one group at a time', async () => {
   const posts: any[] = [];
   global.fetch = jest.fn(async (_url: string, init?: any) => {
-    if (!init) return {ok: true, json: async () => ({...options, clients: clients.slice(0, 3)})};
+    if (!init) return {ok: true, json: async () => ({...options, clients: clients.slice(0, 3), targets: twoTargets})};
     const body = JSON.parse(init.body); posts.push(body);
     return {ok: true, json: async () => ({success: true, transferred: body.clientIds, failed: []})};
   }) as any;
   window.confirm = jest.fn(() => true);
   const onOpenChange = jest.fn();
   render(<BulkTransferDialog staffId={'a'.repeat(24)} open onOpenChange={onOpenChange} />);
-  fireEvent.click(await screen.findByLabelText('Select Client 1'));
-  fireEvent.change(screen.getByLabelText('Transfer to'), {target: {value: 'b'.repeat(24)}});
+
+  fireEvent.click(await screen.findByLabelText('Select Client 0'));
+  fireEvent.click(screen.getByLabelText('Select Client 2'));
+  fireEvent.change(screen.getByLabelText('Transfer to'), {target: {value: B}});
   fireEvent.click(screen.getByRole('button', {name: 'Transfer 2 clients'}));
+  expect(await screen.findByText(/2 clients moved to New Dt/)).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  expect(screen.getByText('0 of 1 clients selected')).toBeTruthy();
+
+  fireEvent.click(screen.getByLabelText('Select Client 1'));
+  fireEvent.change(screen.getByLabelText('Transfer to'), {target: {value: C}});
+  fireEvent.click(screen.getByRole('button', {name: 'Transfer 1 client'}));
   await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-  expect(posts[0].clientIds).toEqual([clients[0]._id, clients[2]._id]);
+  expect(posts).toEqual([{toId: B, clientIds: [clients[0]._id, clients[2]._id]}, {toId: C, clientIds: [clients[1]._id]}]);
 });

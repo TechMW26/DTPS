@@ -172,7 +172,13 @@ export default function AdminDietitiansPage() {
     const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
     const action = newStatus === 'active' ? 'activate' : 'deactivate';
 
-    if (!confirm(`Are you sure you want to ${action} this dietitian?`)) return;
+    const member = data.find(s => s._id === id);
+    const memberName = [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'this dietitian';
+    const clientTotal = member?.clientCount || 0;
+    const question = newStatus === 'inactive'
+      ? `Are you sure you want to deactivate ${memberName}?\n\nThis dietitian has ${clientTotal} client${clientTotal === 1 ? '' : 's'}.${clientTotal ? ' After deactivating, you can transfer them to other dietitians.' : ''}`
+      : `Are you sure you want to ${action} ${memberName}?`;
+    if (!confirm(question)) return;
 
     try {
       const res = await fetch(`/api/users/${id}`, {
