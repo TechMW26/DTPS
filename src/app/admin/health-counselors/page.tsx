@@ -13,6 +13,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { UserRole, UserStatus } from "@/types";
 import { toast } from "sonner";
 import { useDataRefresh, emitDataChange, DataEventTypes } from "@/lib/events/useDataRefresh";
+import { BulkTransferDialog } from "@/components/admin/BulkTransferDialog";
 
 interface HealthCounselor {
   _id: string;
@@ -43,6 +44,7 @@ export default function AdminHealthCounselorsPage() {
   // Create/Edit form state
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<HealthCounselor | null>(null);
+  const [transfer, setTransfer] = useState<{ staffId: string; intro?: string } | null>(null);
   const [form, setForm] = useState({
     email: "",
     password: "",
@@ -180,6 +182,12 @@ export default function AdminHealthCounselorsPage() {
       // Emit event for real-time updates
       emitDataChange(DataEventTypes.HEALTH_COUNSELORS_UPDATED);
 
+      // Someone who leaves must not keep clients: offer to move them right away.
+      const leaving = healthCounselors.find(s => s._id === id);
+      if (newStatus === 'inactive' && (leaving?.clientCount || 0) > 0) {
+        setTransfer({ staffId: id, intro: `${leaving?.firstName || 'This health counselor'} is now inactive and still has ${leaving?.clientCount} client(s). Transfer them now so no client is left without a health counselor.` });
+      }
+
       // Refresh list
       await fetchHealthCounselors();
     } catch (e: any) {
@@ -264,6 +272,9 @@ export default function AdminHealthCounselorsPage() {
                           Dashboard
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => openEdit(hc)}>Edit</Button>
+                        {(hc.clientCount || 0) > 0 && (
+                          <Button variant="outline" size="sm" onClick={() => setTransfer({ staffId: hc._id })}>Transfer Clients</Button>
+                        )}
                         <Button
                           variant={hc.status === 'active' ? 'destructive' : 'default'}
                           size="sm"
@@ -282,6 +293,14 @@ export default function AdminHealthCounselorsPage() {
         </Card>
 
         {/* Create/Edit Dialog */}
+        <BulkTransferDialog
+          staffId={transfer?.staffId || null}
+          open={Boolean(transfer)}
+          onOpenChange={(next) => { if (!next) setTransfer(null); }}
+          intro={transfer?.intro}
+          onDone={() => { emitDataChange(DataEventTypes.HEALTH_COUNSELORS_UPDATED); fetchHealthCounselors(search); }}
+        />
+
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
