@@ -159,7 +159,13 @@ export default function AdminHealthCounselorsPage() {
     const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
     const action = newStatus === 'active' ? 'activate' : 'deactivate';
 
-    if (!confirm(`Are you sure you want to ${action} this health counselor?`)) return;
+    const member = healthCounselors.find(s => s._id === id);
+    const memberName = [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'this health counselor';
+    const clientTotal = member?.clientCount || 0;
+    const question = newStatus === 'inactive'
+      ? `Are you sure you want to deactivate ${memberName}?\n\nThis health counselor has ${clientTotal} client${clientTotal === 1 ? '' : 's'}.${clientTotal ? ' After deactivating, you can transfer them to other health counselors.' : ''}`
+      : `Are you sure you want to ${action} ${memberName}?`;
+    if (!confirm(question)) return;
 
     try {
       const response = await fetch(`/api/users/${id}`, {

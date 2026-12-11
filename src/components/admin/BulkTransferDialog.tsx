@@ -50,11 +50,12 @@ export function BulkTransferDialog({
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [failed, setFailed] = useState<Array<{ clientId: string; error: string }>>([]);
+  const [lastMove, setLastMove] = useState("");
 
   useEffect(() => {
     if (!open || !staffId) return;
     let cancelled = false;
-    setOptions(null); setLoadError(""); setToId(""); setSearch(""); setFailed([]); setProgress({ done: 0, total: 0 });
+    setOptions(null); setLoadError(""); setToId(""); setSearch(""); setFailed([]); setLastMove(""); setProgress({ done: 0, total: 0 });
     setLoading(true);
     fetch(`/api/admin/staff/${staffId}/transfer`)
       .then(async (res) => {
@@ -62,7 +63,8 @@ export function BulkTransferDialog({
         if (!res.ok) throw new Error(data.error || "Unable to load clients");
         if (cancelled) return;
         setOptions(data);
-        setSelected(new Set((data.clients || []).map((c: TransferClient) => c._id)));
+        // Nothing is picked up front: the admin ticks one client, several, or "Select all".
+        setSelected(new Set());
       })
       .catch((e) => { if (!cancelled) setLoadError(e?.message || "Unable to load clients"); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -94,7 +96,7 @@ export function BulkTransferDialog({
     const target = options.targets.find((t) => t._id === toId);
     if (!confirm(`Transfer ${selected.size} client${selected.size === 1 ? "" : "s"} from ${options.staff.name} to ${target?.name}?`)) return;
     const ids = options.clients.map((c) => c._id).filter((id) => selected.has(id));
-    setRunning(true); setFailed([]); setProgress({ done: 0, total: ids.length });
+    setRunning(true); setFailed([]); setLastMove(""); setProgress({ done: 0, total: ids.length });
     const moved: string[] = [];
     const errors: Array<{ clientId: string; error: string }> = [];
     for (let i = 0; i < ids.length; i += BATCH) {
@@ -122,11 +124,14 @@ export function BulkTransferDialog({
     setFailed(errors);
     if (moved.length) toast.success(`${moved.length} client${moved.length === 1 ? "" : "s"} transferred to ${target?.name}`);
     if (errors.length) toast.error(`${errors.length} client${errors.length === 1 ? "" : "s"} could not be transferred`);
-    // Remove the moved clients from the list, so a retry only covers the ones that failed.
+    // Moved clients leave the list; the rest stay, so the next ones can go to a different person.
+    const remaining = options.clients.filter((c) => !moved.includes(c._id));
     setOptions((prev) => prev ? { ...prev, clients: prev.clients.filter((c) => !moved.includes(c._id)) } : prev);
     setSelected(new Set(errors.map((e) => e.clientId)));
+    setToId("");
+    if (moved.length) setLastMove(`${moved.length} client${moved.length === 1 ? "" : "s"} moved to ${target?.name}.`);
     if (moved.length) onDone?.();
-    if (!errors.length) onOpenChange(false);
+    if (!errors.length && remaining.length === 0) onOpenChange(false);
   }
 
   return (
@@ -135,7 +140,7 @@ export function BulkTransferDialog({
         <DialogHeader>
           <DialogTitle>Transfer clients{options ? ` from ${options.staff.name}` : ""}</DialogTitle>
           <DialogDescription>
-            {intro || `Move this ${roleLabel}'s clients to another ${roleLabel}. Each client keeps the same place: primary stays primary, secondary stays secondary.`}
+            {intro || `Tick one client, several, or Select all, then choose who they go to. You can send different clients to different ${roleLabel}s, one group at a time.`} Primary stays primary, secondary stays secondary.
           </DialogDescription>
         </DialogHeader>
 
@@ -147,18 +152,6 @@ export function BulkTransferDialog({
             <p className="text-sm text-gray-600 py-6 text-center">No clients are assigned to {options.staff.name}.</p>
           ) : (
             <div className="space-y-3">
-              <div>
-                <label className="text-sm text-gray-600">Transfer to</label>
-                <Select value={toId} onValueChange={setToId} disabled={running}>
-                  <SelectTrigger><SelectValue placeholder={`Select active ${roleLabel}`} /></SelectTrigger>
-                  <SelectContent>
-                    {options.targets.map((t) => (
-                      <SelectItem key={t._id} value={t._id}>{t.name}{t.email ? ` (${t.email})` : ""}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
               <div className="flex items-center gap-2">
                 <Input placeholder="Search client name or ID" value={search} onChange={(e) => setSearch(e.target.value)} disabled={running} />
                 <Button type="button" variant="outline" size="sm" onClick={toggleAllVisible} disabled={running || visible.length === 0}>
@@ -177,6 +170,22 @@ export function BulkTransferDialog({
                 ))}
               </div>
               <p className="text-xs text-gray-500">{selected.size} of {options.clients.length} clients selected</p>
+
+              {lastMove && !running && <p className="text-sm text-emerald-700">{lastMove} Select more clients to move them too.</p>}
+
+              {selected.size > 0 && (
+                <div>
+                  <label className="text-sm text-gray-600">Transfer the {selected.size} selected client{selected.size === 1 ? "" : "s"} to</label>
+                  <Select value={toId} onValueChange={setToId} disabled={running}>
+                    <SelectTrigger><SelectValue placeholder={`Select active ${roleLabel}`} /></SelectTrigger>
+                    <SelectContent>
+                      {options.targets.map((t) => (
+                        <SelectItem key={t._id} value={t._id}>{t.name}{t.email ? ` (${t.email})` : ""}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
 
               {running && (
                 <div role="status" className="text-sm text-gray-700">
