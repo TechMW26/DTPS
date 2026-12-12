@@ -14,6 +14,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { UserRole, UserStatus } from "@/types";
 import { useDataRefresh, emitDataChange, DataEventTypes } from "@/lib/events/useDataRefresh";
 import { BulkTransferDialog } from "@/components/admin/BulkTransferDialog";
+import { StatusConfirmDialog } from "@/components/admin/StatusConfirmDialog";
 
 interface Dietitian {
   _id: string;
@@ -40,6 +41,7 @@ export default function AdminDietitiansPage() {
   const [editing, setEditing] = useState<Dietitian | null>(null);
   const [saving, setSaving] = useState(false);
   const [transfer, setTransfer] = useState<{ staffId: string; intro?: string } | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<{ id: string; currentStatus: string; name: string; clientCount: number } | null>(null);
 
   const [form, setForm] = useState({
     email: "",
@@ -168,17 +170,17 @@ export default function AdminDietitiansPage() {
     }
   }
 
-  async function handleStatusToggle(id: string, currentStatus: string) {
+  async function handleStatusToggle(id: string, currentStatus: string, confirmed = false) {
     const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
     const action = newStatus === 'active' ? 'activate' : 'deactivate';
 
-    const member = data.find(s => s._id === id);
-    const memberName = [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'this dietitian';
-    const clientTotal = member?.clientCount || 0;
-    const question = newStatus === 'inactive'
-      ? `Are you sure you want to deactivate ${memberName}?\n\nThis dietitian has ${clientTotal} client${clientTotal === 1 ? '' : 's'}.${clientTotal ? ' After deactivating, you can transfer them to other dietitians.' : ''}`
-      : `Are you sure you want to ${action} ${memberName}?`;
-    if (!confirm(question)) return;
+    if (!confirmed) {
+      // Ask in an in-app popup first; it calls this again with confirmed = true.
+      const member = data.find(s => s._id === id);
+      const memberName = [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'this dietitian';
+      setPendingStatus({ id, currentStatus, name: memberName, clientCount: member?.clientCount || 0 });
+      return;
+    }
 
     try {
       const res = await fetch(`/api/users/${id}`, {
@@ -312,6 +314,15 @@ export default function AdminDietitiansPage() {
           </CardContent>
         </Card>
 
+        <StatusConfirmDialog
+          open={Boolean(pendingStatus)}
+          name={pendingStatus?.name || ''}
+          clientCount={pendingStatus?.clientCount || 0}
+          deactivating={pendingStatus?.currentStatus === 'active'}
+          roleLabel="dietitian"
+          onCancel={() => setPendingStatus(null)}
+          onConfirm={() => { const p = pendingStatus; setPendingStatus(null); if (p) handleStatusToggle(p.id, p.currentStatus, true); }}
+        />
         <BulkTransferDialog
           staffId={transfer?.staffId || null}
           open={Boolean(transfer)}
