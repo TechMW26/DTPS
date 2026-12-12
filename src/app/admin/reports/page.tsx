@@ -107,7 +107,9 @@ export default function AdminReportsPage() {
     `View: ${VIEWS.find(v => v.value === view)?.label}`,
   ].filter(Boolean).join(' | ');
   const firstHeader = view === 'plan' ? 'Plan' : view === 'dt-plan' ? 'Dietitian / Plan' : 'Dietitian';
-  const columnCount = 1 + pivot.columns.reduce((n, c) => n + c.durations.length, 0) + pivot.columns.length + 1;
+  // With one status picked, its total equals the grand total, so its total column is left out.
+  const showStatusTotals = pivot.columns.length > 1;
+  const columnCount = 1 + pivot.columns.reduce((n, c) => n + c.durations.length, 0) + (showStatusTotals ? pivot.columns.length : 0) + 1;
 
   async function exportReport(kind: 'xlsx' | 'csv') {
     if (!pivot.grand.total) { toast.error('Nothing to export for these filters'); return; }
@@ -266,23 +268,28 @@ export default function AdminReportsPage() {
             ) : pivot.grand.total === 0 ? (
               <p className="py-10 text-center text-sm text-gray-500">No clients match these filters.</p>
             ) : (
+              <>
+              <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600" aria-label="Column colours">
+                {pivot.columns.map(c => (
+                  <span key={c.status} className="inline-flex items-center gap-1.5">
+                    <span className={`h-3 w-3 rounded-sm ${STATUS_HEAD[c.status]?.split(' ')[0] || 'bg-gray-100'} border border-gray-300`} />
+                    {statusLabel(c.status)} columns
+                  </span>
+                ))}
+              </div>
               <div className={`max-h-[70vh] overflow-auto rounded-lg border ${loading ? 'opacity-60' : ''}`} role="region" aria-label="Client status report table" tabIndex={0}>
                 <table className="min-w-full border-collapse text-sm">
                   <thead className="sticky top-0 z-20">
+                    {/* One header row: the column colour shows the client status (see the legend above the table). */}
                     <tr>
-                      <th rowSpan={2} className="sticky left-0 z-30 min-w-[220px] border-b border-r bg-gray-100 px-3 py-2 text-left font-semibold text-gray-700">{firstHeader}</th>
-                      {pivot.columns.map(c => (
-                        <th key={c.status} colSpan={c.durations.length} className={`border-b border-r px-3 py-2 text-center font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{statusLabel(c.status)}</th>
-                      ))}
-                      {pivot.columns.map(c => (
-                        <th key={`t-${c.status}`} rowSpan={2} className={`border-b border-r px-3 py-2 text-center font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{statusLabel(c.status)} Total</th>
-                      ))}
-                      <th rowSpan={2} className="border-b bg-gray-100 px-3 py-2 text-center font-semibold text-gray-800">Grand Total</th>
-                    </tr>
-                    <tr>
+                      <th className="sticky left-0 z-30 min-w-[220px] border-b border-r bg-gray-100 px-3 py-2 text-left font-semibold text-gray-700">{firstHeader}</th>
                       {pivot.columns.flatMap(c => c.durations.map(d => (
-                        <th key={cellKey(c.status, d)} className={`whitespace-nowrap border-b border-r px-3 py-1.5 text-center text-xs font-medium ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{d}</th>
+                        <th key={cellKey(c.status, d)} title={`${statusLabel(c.status)} - ${d}`} aria-label={`${statusLabel(c.status)} ${d}`} className={`whitespace-nowrap border-b border-r px-3 py-2 text-center text-xs font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{d}</th>
                       )))}
+                      {showStatusTotals && pivot.columns.map(c => (
+                        <th key={`t-${c.status}`} className={`whitespace-nowrap border-b border-r px-3 py-2 text-center text-xs font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{statusLabel(c.status)} Total</th>
+                      ))}
+                      <th className="whitespace-nowrap border-b bg-gray-100 px-3 py-2 text-center text-xs font-semibold text-gray-800">Grand Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -298,7 +305,7 @@ export default function AdminReportsPage() {
                               {pivot.columns.flatMap(c => c.durations.map(d => (
                                 <td key={cellKey(c.status, d)} className="border-b border-r px-3 py-2 text-center tabular-nums text-gray-700">{cell(line.cells[cellKey(c.status, d)])}</td>
                               )))}
-                              {pivot.columns.map(c => (
+                              {showStatusTotals && pivot.columns.map(c => (
                                 <td key={`t-${c.status}`} className="border-b border-r bg-gray-50/70 px-3 py-2 text-center font-medium tabular-nums">{cell(line.statusTotals[c.status])}</td>
                               ))}
                               <td className="border-b bg-gray-50/70 px-3 py-2 text-center font-semibold tabular-nums">{line.total}</td>
@@ -314,7 +321,7 @@ export default function AdminReportsPage() {
                       {pivot.columns.flatMap(c => c.durations.map(d => (
                         <td key={cellKey(c.status, d)} className="border-t border-r px-3 py-2 text-center tabular-nums">{cell(pivot.grand.cells[cellKey(c.status, d)])}</td>
                       )))}
-                      {pivot.columns.map(c => (
+                      {showStatusTotals && pivot.columns.map(c => (
                         <td key={`t-${c.status}`} className="border-t border-r px-3 py-2 text-center tabular-nums">{cell(pivot.grand.statusTotals[c.status])}</td>
                       ))}
                       <td className="border-t px-3 py-2 text-center tabular-nums">{pivot.grand.total}</td>
@@ -322,6 +329,7 @@ export default function AdminReportsPage() {
                   </tfoot>
                 </table>
               </div>
+              </>
             )}
             {data && (
               <p className="mt-3 text-xs text-gray-500">

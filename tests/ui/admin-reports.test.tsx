@@ -38,6 +38,9 @@ beforeEach(() => {
 test('shows the pivot with active and inactive DT groups, and filters it', async () => {
   render(<AdminReportsPage />);
   const table = await screen.findByRole('table');
+  expect(within(table).getAllByRole('row')[0].closest('thead')!.querySelectorAll('tr')).toHaveLength(1);
+  expect(within(table).queryByRole('columnheader', {name: 'Active'})).toBeNull();
+  expect(within(table).getByRole('columnheader', {name: 'Active Total'})).toBeTruthy();
   expect(within(table).getByText('Active DT')).toBeTruthy();
   expect(within(table).getByText('Inactive DT')).toBeTruthy();
   expect(within(table).getByText('Asha')).toBeTruthy();
@@ -53,7 +56,9 @@ test('shows the pivot with active and inactive DT groups, and filters it', async
   expect(screen.getByRole('button', {name: 'Lead'})).toHaveAttribute('aria-pressed', 'true');
   const onlyLead = screen.getByRole('table');
   expect(within(onlyLead).queryByText('Inactive')).toBeNull();
-  expect(within(onlyLead).getByText('Lead Total')).toBeTruthy();
+  expect(within(onlyLead).queryByText('Lead Total')).toBeNull();
+  expect(within(onlyLead).getByRole('columnheader', {name: 'Lead 10 Days'})).toBeTruthy();
+  expect(within(onlyLead).getAllByRole('row')[0].querySelectorAll('th')).toHaveLength(3);
   expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('2');
   fireEvent.click(screen.getByRole('button', {name: 'Active'}));
   expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('5');
