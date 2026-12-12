@@ -34,7 +34,8 @@ import {
   BookOpen,
   ShoppingBag,
   Star,
-  Shield
+  Shield,
+  FileSpreadsheet
 } from 'lucide-react';
 import { UserRole } from '@/types';
 
@@ -314,6 +315,12 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
             label: 'Revenue Report',
             icon: DollarSign,
             description: 'Detailed revenue analytics'
+          },
+          {
+            href: '/admin/reports',
+            label: 'Reports',
+            icon: FileSpreadsheet,
+            description: 'Client status reports and Excel export'
           },
           {
             href: '/admin/payments',
