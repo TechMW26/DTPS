@@ -79,6 +79,12 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
             description: 'Clients needing meal plans'
           },
           {
+            href: '/dietician/reports',
+            label: 'Reports',
+            icon: FileSpreadsheet,
+            description: 'Your client status report'
+          },
+          {
             href: '/appointments',
             label: 'Appointments',
             icon: Calendar,

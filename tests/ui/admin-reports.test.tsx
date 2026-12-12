@@ -18,6 +18,7 @@ jest.mock('@/components/ui/select', () => {
 const exportXlsx = jest.fn(async () => undefined);
 jest.mock('@/lib/reports/export-client-report', () => ({exportClientReportXlsx: (...a: any[]) => (exportXlsx as any)(...a), exportClientReportCsv: jest.fn()}));
 import AdminReportsPage from '@/app/admin/reports/page';
+import DietitianReportsPage from '@/app/dietician/reports/page';
 
 const DT1 = 'a'.repeat(24), DT2 = 'b'.repeat(24);
 const report = {
@@ -86,4 +87,21 @@ test('shows the server error instead of a table', async () => {
   global.fetch = jest.fn(async () => ({ok: false, json: async () => ({error: 'Admin access required'})})) as any;
   render(<AdminReportsPage />);
   expect(await screen.findByText('Admin access required')).toBeTruthy();
+});
+
+test('dietitian report: own data from the dietitian endpoint, plan view only, no dietitian filters', async () => {
+  render(<DietitianReportsPage />);
+  const table = await screen.findByRole('table');
+  expect((global.fetch as jest.Mock).mock.calls[0][0]).toMatch(/^\/api\/dietitian-panel\/reports\/clients\?/);
+  expect(screen.queryByLabelText('DT status')).toBeNull();
+  expect(screen.queryByLabelText('Dietitian')).toBeNull();
+  expect(screen.queryByRole('group', {name: 'Report view'})).toBeNull();
+  expect(within(table).getByRole('columnheader', {name: 'Plan'})).toBeTruthy();
+  expect(within(table).getByText('Weight Loss')).toBeTruthy();
+  expect(within(table).queryByText('Active DT')).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name: /Export Excel/}));
+  await waitFor(() => expect(exportXlsx).toHaveBeenCalled());
+  const [, opts] = (exportXlsx.mock.calls[0] as any[]);
+  expect(opts.title).toBe('My Client Status Report');
+  expect(opts.filtersLine).not.toMatch(/DT:|View:/);
 });
