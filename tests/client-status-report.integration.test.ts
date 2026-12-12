@@ -1,5 +1,5 @@
 import {NativeDirectoryError} from '@/lib/db/repository/native-client-directory';
-import {nativeClientReport, durationLabelOf, istRange, NO_PLAN, NO_DURATION} from '@/lib/db/repository/native-client-report';
+import {nativeClientReport, nativeDietitianClientReport, durationLabelOf, istRange, NO_PLAN, NO_DURATION} from '@/lib/db/repository/native-client-report';
 import {buildPivot, pivotToMatrix, matrixToCsv, durationDays} from '@/lib/reports/client-status-pivot';
 import {presetRange} from '@/lib/reports/report-dates';
 
@@ -11,9 +11,9 @@ const writes: string[] = [];
 const db: any = {
   collection: (name: string) => {
     const query = (filters: Array<[string, unknown]>): any => ({
-      where: (f: string, _op: string, v: unknown) => query([...filters, [f, v]]),
+      where: (f: string, op: string, v: unknown) => query([...filters, [f, op === 'in' ? {in: v} : v]]),
       select: () => query(filters),
-      get: async () => ({docs: Object.entries(data[name] || {}).filter(([, r]) => filters.every(([f, v]) => r[f] === v)).map(([id, r]) => snap(id, r))}),
+      get: async () => ({docs: Object.entries(data[name] || {}).filter(([, r]) => filters.every(([f, v]) => v && typeof v === 'object' && 'in' in (v as any) ? (v as any).in.includes(r[f]) : r[f] === v)).map(([id, r]) => snap(id, r))}),
     });
     return {...query([]), doc: (id: string) => ({get: async () => snap(id, data[name]?.[id]), set: async () => writes.push(id), update: async () => writes.push(id)})};
   },
@@ -66,6 +66,18 @@ describe('client status report', () => {
     const byPlan = await nativeClientReport(db, ADMIN, q({from: '2026-11-01', to: '2026-11-30', basis: 'plan'}));
     expect(byPlan.totalClients).toBe(1);
     expect(byPlan.rows[0]).toMatchObject({dt: DT1, plan: 'Weight Loss (Extension)'});
+  });
+
+  it('gives a dietitian only their own primary clients, and nobody else the dietitian report', async () => {
+    const mine = await nativeDietitianClientReport(db, DT1, q());
+    expect(mine.totalClients).toBe(2);
+    expect(mine.rows.every((r: any) => r.dt === DT1)).toBe(true);
+    expect(find(mine.rows, DT1, 'active')).toEqual([{dt: DT1, plan: 'Weight Loss (Extension)', status: 'active', duration: '3 Months', count: 1}]);
+    expect(mine.dietitians).toEqual([{id: DT1, name: 'Asha Rao', status: 'active'}]);
+    expect((await nativeDietitianClientReport(db, DT1, q({from: '2026-10-01', to: '2026-10-31'}))).totalClients).toBe(1);
+    await expect(nativeDietitianClientReport(db, DT2, q())).rejects.toMatchObject({status: 403});
+    await expect(nativeDietitianClientReport(db, ADMIN, q())).rejects.toMatchObject({status: 403});
+    expect(writes).toEqual([]);
   });
 
   it('rejects bad dates', async () => {
