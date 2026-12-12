@@ -24,6 +24,8 @@ import { validateOptionalEmail, validatePhoneNumber } from "@/lib/validations/co
 
 import { UserFilters, EMPTY_USER_FILTERS, type UserFilterValues } from '@/components/admin/UserFilters';
 import { useDebounce } from '@/hooks/useDebounce';
+import { BulkTransferDialog } from '@/components/admin/BulkTransferDialog';
+import { StatusConfirmDialog } from '@/components/admin/StatusConfirmDialog';
 
 const SORTED_COUNTRY_CODE_OPTIONS = [...COUNTRY_CODE_OPTIONS].sort((a, b) => b.code.length - a.code.length);
 
@@ -136,6 +138,8 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [pendingStatus, setPendingStatus] = useState<{ id: string; currentStatus: string; name: string; clientCount: number; roleLabel: string } | null>(null);
+  const [transfer, setTransfer] = useState<{ staffId: string; intro?: string } | null>(null);
   const [filters, setFilters] = useState<UserFilterValues>({ ...EMPTY_USER_FILTERS });
   const { search, role: roleFilter, status: statusFilter, dateFrom, dateTo, dietitian: dietitianFilter, healthCounselor: healthCounselorFilter } = filters;
   const debouncedSearch = useDebounce(search, 300);
@@ -553,46 +557,54 @@ export default function AdminUsersPage() {
     }
   }
 
-  async function handleStatusToggle(id: string, currentStatus: string) {
+  async function handleStatusToggle(id: string, currentStatus: string, confirmed = false, clientCount = 0) {
     const action = currentStatus === 'active' ? 'deactivate' : 'activate';
-    const confirmMsg = currentStatus === 'active'
-      ? 'Are you sure you want to deactivate this user?\n\n⚠️ They will be logged out immediately and unable to log in until reactivated.'
-      : 'Are you sure you want to reactivate this user?\n\n✓ They will be able to log in again.';
+    const newStatus = currentStatus === 'active' ? 'inactive' : 'active';
+    const member = users.find(u => u._id === id);
+    const isProfessional = member?.role === UserRole.DIETITIAN || member?.role === UserRole.HEALTH_COUNSELOR;
+    const memberName = [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'This user';
 
-    if (!confirm(confirmMsg)) return;
+    if (!confirmed) {
+      if (isProfessional) {
+        // Same in-app popup as the Dietitians page, with the number of clients still assigned.
+        let count = 0;
+        if (currentStatus === 'active') {
+          try {
+            const res = await fetch(`/api/admin/staff/${id}/transfer`);
+            if (res.ok) count = ((await res.json()).clients || []).length;
+          } catch { /* the popup still opens; the count is for information only */ }
+        }
+        setPendingStatus({ id, currentStatus, name: memberName, clientCount: count, roleLabel: member?.role === UserRole.DIETITIAN ? 'dietitian' : 'health counselor' });
+        return;
+      }
+      const confirmMsg = currentStatus === 'active'
+        ? 'Are you sure you want to deactivate this user?\n\nThey will be logged out immediately and unable to log in until reactivated.'
+        : 'Are you sure you want to reactivate this user?\n\nThey will be able to log in again.';
+      if (!confirm(confirmMsg)) return;
+    }
 
     try {
-      const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Status update failed");
-      }
-
-      // Show detailed success message
-      const message = data.message || `User ${action}d successfully`;
-      toast.success(message);
-
-      // Log detailed action
-      console.log(`[Admin Action] User ${action}d:`, {
-        userEmail: data.userEmail,
-        userName: data.userName,
-        userRole: data.userRole,
-        newStatus: data.status,
-        message: data.message
+      // Deactivate / activate only changes the status. It must never delete the account.
+      const res = await fetch(`/api/users/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Status update failed');
+
+      toast.success(`${memberName} ${action}d successfully`);
+      setError(null);
+
+      // A professional who leaves must not keep clients: offer to move them right away.
+      if (newStatus === 'inactive' && isProfessional && clientCount > 0) {
+        setTransfer({ staffId: id, intro: `${memberName} is now inactive and still has ${clientCount} client(s). Transfer them now so no client is left without a ${member?.role === UserRole.DIETITIAN ? 'dietitian' : 'health counselor'}.` });
+      }
 
       await fetchUsers();
     } catch (e: any) {
       const errorMsg = e?.message || "Status update failed";
-
-      // Show detailed error message
-      if (currentStatus === 'active') {
-        toast.error(`Failed to deactivate: ${errorMsg}`);
-      } else {
-        toast.error(`Failed to reactivate: ${errorMsg}`);
-      }
-
+      toast.error(`Failed to ${action}: ${errorMsg}`);
       setError(errorMsg);
     }
   }
@@ -870,6 +882,23 @@ export default function AdminUsersPage() {
             </Button>
           </div>
         </div>
+
+        <StatusConfirmDialog
+          open={Boolean(pendingStatus)}
+          name={pendingStatus?.name || ''}
+          clientCount={pendingStatus?.clientCount || 0}
+          deactivating={pendingStatus?.currentStatus === 'active'}
+          roleLabel={pendingStatus?.roleLabel || 'dietitian'}
+          onCancel={() => setPendingStatus(null)}
+          onConfirm={() => { const p = pendingStatus; setPendingStatus(null); if (p) handleStatusToggle(p.id, p.currentStatus, true, p.clientCount); }}
+        />
+        <BulkTransferDialog
+          staffId={transfer?.staffId || null}
+          open={Boolean(transfer)}
+          onOpenChange={(next) => { if (!next) setTransfer(null); }}
+          intro={transfer?.intro}
+          onDone={() => fetchUsers(false)}
+        />
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
