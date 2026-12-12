@@ -75,6 +75,10 @@ describe('client status report', () => {
 
   it('labels durations consistently', () => {
     expect(durationLabelOf('1 month', null)).toBe('1 Month');
+    expect(durationLabelOf('1 Months', null)).toBe('1 Month');
+    expect(durationLabelOf('9 Month', null)).toBe('9 Months');
+    expect(durationLabelOf('1 year', null)).toBe('1 Year');
+    expect(durationLabelOf('Custom plan', null)).toBe('Custom Plan');
     expect(durationLabelOf('', 60)).toBe('2 Months');
     expect(durationLabelOf(undefined, 10)).toBe('10 Days');
     expect(['1 Month', '10 Days', 'No plan', '6 Months'].sort((a, b) => durationDays(a) - durationDays(b))).toEqual(['10 Days', '1 Month', '6 Months', 'No plan']);
@@ -90,7 +94,7 @@ describe('report pivot', () => {
     {dt: DT2, plan: 'Weight Loss', status: 'inactive', duration: '1 Month', count: 4},
     {dt: '', plan: 'Thyroid', status: 'hold', duration: '1 Month', count: 1},
   ];
-  const base = {dtStatus: 'all' as const, dietitianId: '', plan: '', status: '', view: 'dt' as const};
+  const base = {dtStatus: 'all' as const, dietitianId: '', plan: '', statuses: [] as string[], view: 'dt' as const};
 
   it('groups active and inactive DT with totals that add up', () => {
     const p = buildPivot(rows, dts, base);
@@ -106,7 +110,11 @@ describe('report pivot', () => {
   it('applies DT status, plan and status filters, and the plan views', () => {
     expect(buildPivot(rows, dts, {...base, dtStatus: 'inactive'}).grand.total).toBe(4);
     expect(buildPivot(rows, dts, {...base, plan: 'Thyroid'}).grand.total).toBe(3);
-    expect(buildPivot(rows, dts, {...base, status: 'active'}).columns.map(c => c.status)).toEqual(['active']);
+    expect(buildPivot(rows, dts, {...base, statuses: ['active']}).columns.map(c => c.status)).toEqual(['active']);
+    const two = buildPivot(rows, dts, {...base, statuses: ['active', 'lead']});
+    expect(two.columns.map(c => c.status)).toEqual(['active', 'lead']);
+    expect(two.grand.total).toBe(6);
+    expect(two.sections.map(s => s.title)).toEqual(['Active DT']);
     const dtPlan = buildPivot(rows, dts, {...base, dietitianId: DT1, view: 'dt-plan'});
     expect(dtPlan.sections[0].lines.map(l => `${l.kind}:${l.label}`)).toEqual(['row:Asha', 'sub:Thyroid', 'sub:Weight Loss', `sub:${NO_PLAN}`, 'total:Active DT Total']);
     const byPlan = buildPivot(rows, dts, {...base, view: 'plan'});

@@ -43,7 +43,7 @@ export default function AdminReportsPage() {
   const [dtStatus, setDtStatus] = useState<PivotFilters['dtStatus']>('all');
   const [dietitianId, setDietitianId] = useState(ALL);
   const [plan, setPlan] = useState(ALL);
-  const [status, setStatus] = useState(ALL);
+  const [statuses, setStatuses] = useState<string[]>([]);
   const [view, setView] = useState<PivotView>('dt');
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -75,19 +75,27 @@ export default function AdminReportsPage() {
     if (next !== 'custom') { const r = presetRange(next); setFrom(r.from); setTo(r.to); }
   }
   function resetFilters() {
-    choosePreset('all'); setBasis('joined'); setDtStatus('all'); setDietitianId(ALL); setPlan(ALL); setStatus(ALL); setView('dt');
+    choosePreset('all'); setBasis('joined'); setDtStatus('all'); setDietitianId(ALL); setPlan(ALL); setStatuses([]); setView('dt');
+  }
+  function toggleStatus(value: string) {
+    setStatuses(prev => prev.includes(value) ? prev.filter(s => s !== value) : [...prev, value]);
   }
 
   const dietitianChoices = useMemo(() => (data?.dietitians || []).filter(d => dtStatus === 'all' || d.status === dtStatus), [data, dtStatus]);
   const planChoices = useMemo(() => [...new Set((data?.rows || []).map(r => r.plan))].sort(), [data]);
-  const statusChoices = useMemo(() => [...new Set((data?.rows || []).map(r => r.status))].sort(), [data]);
+  // Known statuses first, in the order the MIS sheet uses; anything else after them.
+  const statusChoices = useMemo(() => {
+    const order = ['active', 'hold', 'inactive', 'lead'];
+    const seen = [...new Set((data?.rows || []).map(r => r.status))];
+    return [...order.filter(s => seen.includes(s)), ...seen.filter(s => !order.includes(s)).sort()];
+  }, [data]);
   // A dietitian picked earlier may not match a newly chosen DT status.
   useEffect(() => { if (dietitianId !== ALL && !dietitianChoices.some(d => d.id === dietitianId)) setDietitianId(ALL); }, [dietitianChoices, dietitianId]);
 
-  const filters: PivotFilters = { dtStatus, dietitianId: dietitianId === ALL ? '' : dietitianId, plan: plan === ALL ? '' : plan, status: status === ALL ? '' : status, view };
+  const filters: PivotFilters = { dtStatus, dietitianId: dietitianId === ALL ? '' : dietitianId, plan: plan === ALL ? '' : plan, statuses, view };
   const pivot = useMemo(() => buildPivot(data?.rows || [], data?.dietitians || [], filters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, dtStatus, dietitianId, plan, status, view]);
+    [data, dtStatus, dietitianId, plan, statuses, view]);
 
   const periodText = from || to ? `${showDate(from) || 'Start'} to ${showDate(to) || 'today'}` : 'All time';
   const filtersLine = [
@@ -95,7 +103,7 @@ export default function AdminReportsPage() {
     `DT: ${dtStatus === 'all' ? 'All' : statusLabel(dtStatus)}`,
     dietitianId !== ALL ? `Dietitian: ${data?.dietitians.find(d => d.id === dietitianId)?.name || ''}` : '',
     plan !== ALL ? `Plan: ${plan}` : '',
-    status !== ALL ? `Client status: ${statusLabel(status)}` : '',
+    statuses.length ? `Client status: ${statuses.map(statusLabel).join(', ')}` : '',
     `View: ${VIEWS.find(v => v.value === view)?.label}`,
   ].filter(Boolean).join(' | ');
   const firstHeader = view === 'plan' ? 'Plan' : view === 'dt-plan' ? 'Dietitian / Plan' : 'Dietitian';
@@ -203,15 +211,26 @@ export default function AdminReportsPage() {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="Client status">
-                <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger aria-label="Client status"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL}>All statuses</SelectItem>
-                    {statusChoices.map(s => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
+            </div>
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium uppercase tracking-wide text-gray-500">Client status columns</span>
+              <div role="group" aria-label="Client status columns" className="flex flex-wrap gap-2">
+                <button type="button" aria-pressed={statuses.length === 0} onClick={() => setStatuses([])}
+                  className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${statuses.length === 0 ? 'border-green-600 bg-green-50 text-green-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>
+                  All statuses
+                </button>
+                {statusChoices.map(s => {
+                  const on = statuses.includes(s);
+                  return (
+                    <button key={s} type="button" aria-pressed={on} onClick={() => toggleStatus(s)}
+                      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${on ? 'border-green-600 bg-green-50 text-green-700' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>
+                      <span className={`h-2 w-2 rounded-full ${STATUS_DOT[s] || 'bg-gray-400'}`} />
+                      {statusLabel(s)}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-gray-500">Pick one or more statuses to show only those columns, so the table fits without scrolling sideways.</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div role="group" aria-label="Report view" className="inline-flex rounded-lg border bg-gray-50 p-1">

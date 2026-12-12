@@ -3,7 +3,8 @@
 export interface PivotSourceRow{dt:string;plan:string;status:string;duration:string;count:number}
 export interface PivotDietitian{id:string;name:string;status:'active'|'inactive'}
 export type PivotView='dt'|'dt-plan'|'plan';
-export interface PivotFilters{dtStatus:'all'|'active'|'inactive';dietitianId:string;plan:string;status:string;view:PivotView}
+/** statuses: the client statuses to show as columns; empty means all of them. */
+export interface PivotFilters{dtStatus:'all'|'active'|'inactive';dietitianId:string;plan:string;statuses:string[];view:PivotView}
 export interface PivotColumn{status:string;durations:string[]}
 export interface PivotLine{kind:'row'|'sub'|'total';label:string;cells:Record<string,number>;statusTotals:Record<string,number>;total:number}
 export interface PivotSection{title:string;lines:PivotLine[]}
@@ -39,7 +40,7 @@ export function buildPivot(rows:PivotSourceRow[],dietitians:PivotDietitian[],fil
   (filters.dtStatus==='all'||dtStatusOf(r.dt)===filters.dtStatus)&&
   (!filters.dietitianId||r.dt===filters.dietitianId)&&
   (!filters.plan||r.plan===filters.plan)&&
-  (!filters.status||r.status===filters.status));
+  (!filters.statuses.length||filters.statuses.includes(r.status)));
 
  const durations=new Map<string,Set<string>>();
  for(const r of kept){if(!durations.has(r.status))durations.set(r.status,new Set());durations.get(r.status)!.add(r.duration);}

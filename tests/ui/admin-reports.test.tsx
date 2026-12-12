@@ -1,5 +1,6 @@
 import React from 'react';
 import {render, screen, fireEvent, waitFor, within} from '@testing-library/react';
+import '@testing-library/jest-dom';
 
 jest.mock('sonner', () => ({toast: {success: jest.fn(), error: jest.fn()}}));
 jest.mock('@/components/layout/DashboardLayout', () => ({__esModule: true, default: ({children}: any) => <main>{children}</main>}));
@@ -46,6 +47,18 @@ test('shows the pivot with active and inactive DT groups, and filters it', async
   fireEvent.change(screen.getByLabelText('DT status'), {target: {value: 'inactive'}});
   expect(within(screen.getByRole('table')).queryByText('Asha')).toBeNull();
   expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('5');
+
+  fireEvent.change(screen.getByLabelText('DT status'), {target: {value: 'all'}});
+  fireEvent.click(screen.getByRole('button', {name: 'Lead'}));
+  expect(screen.getByRole('button', {name: 'Lead'})).toHaveAttribute('aria-pressed', 'true');
+  const onlyLead = screen.getByRole('table');
+  expect(within(onlyLead).queryByText('Inactive')).toBeNull();
+  expect(within(onlyLead).getByText('Lead Total')).toBeTruthy();
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('2');
+  fireEvent.click(screen.getByRole('button', {name: 'Active'}));
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('5');
+  fireEvent.click(screen.getByRole('button', {name: 'All statuses'}));
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('10');
 
   fireEvent.click(screen.getByRole('button', {name: 'By plan'}));
   expect(within(screen.getByRole('table')).getByText('Weight Loss')).toBeTruthy();

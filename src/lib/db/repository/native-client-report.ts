@@ -21,9 +21,12 @@ const isPurchased=(row:DocumentData)=>['paid','completed','active'].includes(Str
 const isDead=(row:DocumentData)=>['cancelled','canceled','failed','refunded','expired'].includes(String(row.status||'').toLowerCase());
 const titleCase=(value:string)=>value.replace(/\s+/g,' ').trim().replace(/\b([a-z])/g,(m)=>m.toUpperCase());
 
-/** "1 Month", "10 Days"... from the saved label, or from the number of days when no label was saved. */
+/** "1 Month", "10 Days"... from the saved label, or from the number of days when no label was saved.
+ * Labels are tidied so "1 Months" and "1 month" both become "1 Month", and "9 Month" becomes "9 Months". */
 export function durationLabelOf(label:unknown,days:unknown){
  const text=String(label||'').trim();
+ const m=/^(\d+)\s*(day|week|month|year)s?$/i.exec(text);
+ if(m){const n=Number(m[1]),unit=m[2].toLowerCase();return `${n} ${unit[0].toUpperCase()}${unit.slice(1)}${n===1?'':'s'}`;}
  if(text)return titleCase(text.toLowerCase());
  const n=Number(days);
  if(!Number.isFinite(n)||n<=0)return 'Unknown duration';
