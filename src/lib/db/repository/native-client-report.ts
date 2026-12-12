@@ -1,0 +1,95 @@
+import type {MongoDatabase,DocumentData} from '@/lib/db/mongo-types';
+import {NativeDirectoryError} from './native-client-directory';
+
+// Admin "Client Status Report": how many clients each dietitian has, split by client status,
+// plan and plan duration. Read-only: it never writes to the database.
+export const NO_PLAN='No Plan Purchased, Only Registered.';
+export const NO_DURATION='No plan';
+export type ReportBasis='joined'|'plan';
+export interface ClientReportRow{dt:string;plan:string;status:string;duration:string;count:number}
+export interface ClientReportDietitian{id:string;name:string;status:'active'|'inactive'}
+
+const DAY=/^\d{4}-\d{2}-\d{2}$/;
+const asDate=(value:unknown):Date|null=>{
+ if(!value)return null;
+ const date=value instanceof Date?value:typeof (value as {toDate?:()=>Date}).toDate==='function'?(value as {toDate:()=>Date}).toDate():new Date(value as string);
+ return Number.isNaN(date.getTime())?null:date;
+};
+const fullName=(row:DocumentData|undefined)=>[row?.firstName,row?.lastName].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
+/** Same rule the client status uses for a purchase that went through. */
+const isPurchased=(row:DocumentData)=>['paid','completed','active'].includes(String(row.status||''))||row.paymentStatus==='paid';
+const isDead=(row:DocumentData)=>['cancelled','canceled','failed','refunded','expired'].includes(String(row.status||'').toLowerCase());
+const titleCase=(value:string)=>value.replace(/\s+/g,' ').trim().replace(/\b([a-z])/g,(m)=>m.toUpperCase());
+
+/** "1 Month", "10 Days"... from the saved label, or from the number of days when no label was saved. */
+export function durationLabelOf(label:unknown,days:unknown){
+ const text=String(label||'').trim();
+ if(text)return titleCase(text.toLowerCase());
+ const n=Number(days);
+ if(!Number.isFinite(n)||n<=0)return 'Unknown duration';
+ if(n%30===0)return `${n/30} Month${n===30?'':'s'}`;
+ return `${n} Day${n===1?'':'s'}`;
+}
+export function clientStatusOf(row:DocumentData){
+ const raw=String(row.clientStatus||'').trim().toLowerCase().replace(/[\s-]+/g,'_');
+ if(raw==='on_hold')return 'hold';
+ return raw||'lead';
+}
+/** IST day bounds, so "1 Sep to 30 Nov" means the whole of those days in India. */
+export function istRange(from?:string|null,to?:string|null){
+ if(from&&!DAY.test(from))throw new NativeDirectoryError('Invalid from date');
+ if(to&&!DAY.test(to))throw new NativeDirectoryError('Invalid to date');
+ const start=from?new Date(`${from}T00:00:00+05:30`):null,end=to?new Date(`${to}T23:59:59.999+05:30`):null;
+ if(start&&end&&start>end)throw new NativeDirectoryError('From date must be before To date');
+ return {start,end};
+}
+
+async function requireAdmin(db:MongoDatabase,actorId:string){
+ const actor=await db.collection('users').doc(actorId).get();
+ if(!actor.exists||actor.get('role')!=='admin'||actor.get('status')!=='active')throw new NativeDirectoryError('Admin access required',403);
+}
+
+/** Counts per dietitian x plan x client status x duration. Each client is counted once, under their primary dietitian
+ * and their latest purchased plan (or their latest pending plan link when nothing is purchased yet). */
+export async function nativeClientReport(db:MongoDatabase,actorId:string,params:URLSearchParams){
+ await requireAdmin(db,actorId);
+ const basis:ReportBasis=params.get('basis')==='plan'?'plan':'joined';
+ const {start,end}=istRange(params.get('from'),params.get('to'));
+ const [clientRows,dietitianRows,paymentRows]=await Promise.all([
+  db.collection('users').where('role','==','client').select('assignedDietitian','clientStatus','createdAt').get(),
+  db.collection('users').where('role','==','dietitian').select('firstName','lastName','email','status').get(),
+  db.collection('unifiedpayments').select('client','planName','durationLabel','durationDays','status','paymentStatus','paidAt','createdAt').get(),
+ ]);
+ // Latest purchased plan per client, and latest still-open plan link as a fallback.
+ const bought=new Map<string,{row:DocumentData;at:number}>(),pending=new Map<string,{row:DocumentData;at:number}>();
+ for(const doc of paymentRows.docs){
+  const row=doc.data()||{},client=String(row.client||'');
+  if(!client||!String(row.planName||'').trim())continue;
+  const at=(asDate(row.paidAt)??asDate(row.createdAt))?.getTime()??0;
+  const target=isPurchased(row)?bought:isDead(row)?null:pending;
+  if(!target)continue;
+  const seen=target.get(client);
+  if(!seen||at>seen.at)target.set(client,{row,at});
+ }
+ const counts=new Map<string,ClientReportRow>();
+ let total=0;
+ for(const doc of clientRows.docs){
+  const row=doc.data()||{},plan=bought.get(doc.id)??pending.get(doc.id);
+  const when=basis==='plan'&&plan&&plan.at?new Date(plan.at):asDate(row.createdAt);
+  if((start||end)&&!when)continue;
+  if(start&&when!<start)continue;
+  if(end&&when!>end)continue;
+  const item={
+   dt:String(row.assignedDietitian||''),
+   plan:plan?String(plan.row.planName).replace(/\s+/g,' ').trim():NO_PLAN,
+   status:clientStatusOf(row),
+   duration:plan?durationLabelOf(plan.row.durationLabel,plan.row.durationDays):NO_DURATION,
+  };
+  const key=`${item.dt}\u0000${item.plan}\u0000${item.status}\u0000${item.duration}`;
+  const hit=counts.get(key);
+  if(hit)hit.count++;else counts.set(key,{...item,count:1});
+  total++;
+ }
+ const dietitians:ClientReportDietitian[]=dietitianRows.docs.map(doc=>({id:doc.id,name:fullName(doc.data())||String(doc.get('email')||'Unnamed'),status:doc.get('status')==='active'?'active' as const:'inactive' as const})).sort((a,b)=>a.name.localeCompare(b.name));
+ return {generatedAt:new Date().toISOString(),basis,from:params.get('from')||null,to:params.get('to')||null,totalClients:total,dietitians,rows:[...counts.values()]};
+}
