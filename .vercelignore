@@ -1,7 +1,7 @@
 mobile-app/
 Store Apps/
 coverage/
-reports/
+/reports/
 tmp/
 .migration-backups/
 tests/
