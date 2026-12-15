@@ -6,7 +6,7 @@ import {getNativeDatabase} from '@/lib/db/database';
 import {NativeDirectoryError} from '@/lib/db/repository/native-client-directory';
 import {assignAccessRole} from '@/lib/db/repository/native-access-roles';
 
-/** Super Admin: give an admin a role, or make them a Super Admin again (roleId null). */
+/** Super Admin: set an admin's access to 'super', 'full' or a role id. */
 export async function POST(request:NextRequest){
  try{
   const session=await getServerSession(authOptions);

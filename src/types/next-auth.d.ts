@@ -25,8 +25,10 @@ declare module 'next-auth' {
       totalSpent?: number;
       sessionId?: string;
       sessionStartedAt?: number;
-      // Custom admin role; null means Super Admin (full access)
+      // Custom admin role; null means full access
       access?: AccessClaim | null;
+      // May manage Roles & Access
+      superAdmin?: boolean;
     };
   }
 
@@ -75,8 +77,9 @@ declare module 'next-auth/jwt' {
     totalSpent?: number;
     sessionId?: string;
     sessionStartedAt?: number;
-    // Custom admin role (absent = Super Admin) and when it was last read
+    // Custom admin role (absent = full access), Super Admin flag, and when they were last read
     access?: AccessClaim;
+    superAdmin?: boolean;
     accessCheckedAt?: number;
   }
 }

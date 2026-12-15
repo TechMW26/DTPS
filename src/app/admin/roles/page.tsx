@@ -12,12 +12,14 @@ import { ACCESS_ACTIONS, togglePermission, type AccessAction } from '@/lib/acces
 
 type Perm = Partial<Record<AccessAction, boolean>>;
 interface Role { _id: string; name: string; description: string; permissions: Record<string, Perm>; members: number }
-interface Admin { _id: string; name: string; email: string; status: string; accessRoleId: string | null; isYou: boolean }
+interface Admin { _id: string; name: string; email: string; status: string; accessRoleId: string | null; superAdmin: boolean; lockedSuper: boolean; isYou: boolean }
 interface RolesData { sections: Array<{ key: string; label: string }>; roles: Role[]; admins: Admin[] }
 interface Draft { _id?: string; name: string; description: string; permissions: Record<string, Perm> }
 
 const ACTION_LABEL: Record<AccessAction, string> = { view: 'View', add: 'Add', edit: 'Edit', delete: 'Delete' };
-const SUPER = '__super__';
+const SUPER = 'super';
+const FULL = 'full';
+const accessValue = (a: Admin) => a.superAdmin ? SUPER : a.accessRoleId || FULL;
 
 function summary(role: Role, sections: RolesData['sections']) {
   const entries = sections.filter(s => role.permissions[s.key]?.view);
@@ -75,11 +77,10 @@ export default function RolesPage() {
   }
 
   async function assign(admin: Admin, value: string) {
-    const roleId = value === SUPER ? null : value;
-    const roleName = roleId ? data?.roles.find(r => r._id === roleId)?.name : 'Super Admin (full access)';
+    const roleName = value === SUPER ? 'Super Admin' : value === FULL ? 'Admin (full access)' : data?.roles.find(r => r._id === value)?.name;
     if (!confirm(`Change ${admin.name}'s access to "${roleName}"?`)) return;
     const res = await fetch('/api/admin/access-roles/assign', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: admin._id, roleId }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: admin._id, access: value }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) { toast.error(body.error || 'Unable to change access'); return; }
@@ -101,7 +102,7 @@ export default function RolesPage() {
 
         <div className="flex gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900">
           <ShieldCheck className="h-5 w-5 shrink-0" />
-          <p>An admin with <b>Super Admin (full access)</b> can do everything, as today. Only Super Admins can open this page. A role change reaches the admin within a minute or when they reload. You cannot change your own access.</p>
+          <p><b>Admin (full access)</b> can do everything except this page. <b>Super Admin</b> can also manage roles and access; only Super Admins see this page. A role change reaches the admin within a minute or when they reload. You cannot change your own access.</p>
         </div>
 
         {error && <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -157,10 +158,12 @@ export default function RolesPage() {
                           <td className="px-3 py-2"><p className="font-medium text-gray-900">{admin.name}{admin.isYou ? ' (you)' : ''}</p><p className="text-xs text-gray-500">{admin.email}</p></td>
                           <td className="px-3 py-2 capitalize text-gray-600">{admin.status}</td>
                           <td className="px-3 py-2">
-                            <select aria-label={`Access for ${admin.name}`} value={admin.accessRoleId || SUPER} disabled={admin.isYou}
+                            <select aria-label={`Access for ${admin.name}`} value={accessValue(admin)} disabled={admin.isYou || admin.lockedSuper}
+                              title={admin.lockedSuper ? 'Set in the server settings' : undefined}
                               onChange={(e) => assign(admin, e.target.value)}
                               className="w-full max-w-xs rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm disabled:bg-gray-100 disabled:text-gray-500">
-                              <option value={SUPER}>Super Admin (full access)</option>
+                              <option value={SUPER}>Super Admin (manages roles)</option>
+                              <option value={FULL}>Admin (full access)</option>
                               {data.roles.map(r => <option key={r._id} value={r._id}>{r.name}</option>)}
                             </select>
                           </td>
@@ -219,7 +222,7 @@ export default function RolesPage() {
                     </tbody>
                   </table>
                 </div>
-                <p className="text-xs text-gray-500">The Dashboard is always visible. Roles & Access and Permissions stay with Super Admins only.</p>
+                <p className="text-xs text-gray-500">The Dashboard is always visible. Roles & Access stays with Super Admins, and Permissions with full-access admins.</p>
               </div>
             )}
             <DialogFooter>

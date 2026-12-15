@@ -1,6 +1,7 @@
 // Custom admin roles: which parts of the admin panel a restricted admin may view, add to, edit or delete.
 // Pure and edge-safe: used by the middleware (enforcement), the sidebar (hiding) and the roles screen.
-// An admin with NO custom role is a Super Admin and keeps full access, exactly as before.
+// An admin with NO custom role keeps full access, exactly as before.
+// Only a Super Admin (users.superAdmin = true, or listed in SUPER_ADMIN_EMAILS) can see and manage Roles & Access.
 
 export type AccessAction = 'view' | 'add' | 'edit' | 'delete';
 export const ACCESS_ACTIONS: AccessAction[] = ['view', 'add', 'edit', 'delete'];
@@ -50,9 +51,12 @@ export const ADMIN_ACCESS_SECTIONS: AccessSection[] = [
   {key: 'logs', label: 'Activity & Audit Logs', pages: ['/admin/audit-logs', '/admin/activity-logs', '/admin/recent-activity'], apis: ['/api/admin/audit-logs']},
 ];
 
-/** Only a Super Admin (an admin with no custom role) may open or call these. */
-export const SUPER_ADMIN_PAGES = ['/admin/roles', '/admin/permissions', '/admin/test-role'];
-export const SUPER_ADMIN_APIS = ['/api/admin/access-roles', '/api/admin/permissions'];
+/** Only a Super Admin may open or call these. Every other admin, even with full access, is kept out. */
+export const SUPER_ADMIN_ONLY_PAGES = ['/admin/roles'];
+export const SUPER_ADMIN_ONLY_APIS = ['/api/admin/access-roles'];
+/** Admins on a custom role are also kept out of these (full-access admins keep them, as before). */
+export const FULL_ACCESS_PAGES = ['/admin/permissions', '/admin/test-role'];
+export const FULL_ACCESS_APIS = ['/api/admin/permissions'];
 /** Own-account actions every signed-in admin keeps (profile, own notifications, sign-out, calls, activity pings). */
 export const ALWAYS_ALLOWED_APIS = ['/api/users/profile', '/api/fcm/token', '/api/client/notifications', '/api/activity-logs', '/api/webrtc', '/api/admin/permissions/check'];
 /** POST endpoints that only read data, so "view" is enough. */
@@ -72,7 +76,7 @@ export const sectionForPage = (path: string) => longest(path, s => s.pages);
 export const sectionForApi = (path: string) => longest(path, s => s.apis);
 export const sectionByKey = (key: string) => ADMIN_ACCESS_SECTIONS.find(s => s.key === key) || null;
 
-/** Does this claim allow the action in the section? No claim means Super Admin: everything is allowed. */
+/** Does this claim allow the action in the section? No claim means full access: everything is allowed. */
 export function canAccess(claim: AccessClaim | null | undefined, sectionKey: string, action: AccessAction): boolean {
   if (!claim) return true;
   const section = sectionByKey(sectionKey);
@@ -101,13 +105,17 @@ const ALLOW: AccessDecision = {allow: true};
 const VERB: Record<AccessAction, string> = {view: 'view', add: 'add new items in', edit: 'edit', delete: 'delete from'};
 
 /** The middleware's single decision for a restricted admin's request. */
-export function decideAdminAccess(input: {pathname: string; method: string; referer?: string | null; claim: AccessClaim | null | undefined}): AccessDecision {
+export function decideAdminAccess(input: {pathname: string; method: string; referer?: string | null; claim: AccessClaim | null | undefined; superAdmin?: boolean}): AccessDecision {
   const {pathname, claim} = input;
-  if (!claim) return ALLOW;
+  if (!input.superAdmin) {
+    if (SUPER_ADMIN_ONLY_APIS.some(p => matchesPrefix(pathname, p))) return {allow: false, status: 403, message: 'Only a Super Admin can manage roles and access.'};
+    if (SUPER_ADMIN_ONLY_PAGES.some(p => matchesPrefix(pathname, p))) return {allow: false, status: 403, message: 'Super Admin only', redirectTo: '/dashboard/admin'};
+  }
+  if (!claim || input.superAdmin) return ALLOW;
   const roleNote = `Your role "${claim.name}" does not allow this.`;
   if (pathname.startsWith('/api/')) {
     if (ALWAYS_ALLOWED_APIS.some(p => matchesPrefix(pathname, p))) return ALLOW;
-    if (SUPER_ADMIN_APIS.some(p => matchesPrefix(pathname, p))) return {allow: false, status: 403, message: `Only a Super Admin can do this. ${roleNote}`};
+    if (FULL_ACCESS_APIS.some(p => matchesPrefix(pathname, p))) return {allow: false, status: 403, message: `Only a full-access admin can do this. ${roleNote}`};
     const method = (input.method || 'GET').toUpperCase();
     const isRead = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || READ_ONLY_POSTS.some(p => matchesPrefix(pathname, p));
     const action: AccessAction = isRead ? 'view' : method === 'POST' ? 'add' : method === 'DELETE' ? 'delete' : 'edit';
@@ -126,7 +134,7 @@ export function decideAdminAccess(input: {pathname: string; method: string; refe
     if (canAccess(claim, section.key, action)) return ALLOW;
     return {allow: false, status: 403, message: `You cannot ${VERB[action]} ${section.label}. ${roleNote}`};
   }
-  if (SUPER_ADMIN_PAGES.some(p => matchesPrefix(pathname, p))) return {allow: false, status: 403, message: 'Super Admin only', redirectTo: '/dashboard/admin'};
+  if (FULL_ACCESS_PAGES.some(p => matchesPrefix(pathname, p))) return {allow: false, status: 403, message: 'Full-access admins only', redirectTo: '/dashboard/admin'};
   const section = sectionForPage(pathname);
   if (section && !canAccess(claim, section.key, 'view')) return {allow: false, status: 403, message: `No access to ${section.label}`, redirectTo: '/dashboard/admin'};
   return ALLOW;

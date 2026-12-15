@@ -114,10 +114,11 @@ export default withAuth(
     const userRole = token?.role?.toLowerCase();
 
     // Custom admin roles: a restricted admin may only open and change the sections their role allows.
-    // Admins without a custom role (Super Admins) skip this entirely, so their access is unchanged.
+    // Full-access admins keep everything except Roles & Access, which only a Super Admin can open.
     const accessClaim = (token as { access?: AccessClaim } | null)?.access;
-    if (accessClaim && userRole === 'admin') {
-      const decision = decideAdminAccess({ pathname, method: req.method, referer: req.headers.get('referer'), claim: accessClaim });
+    const isSuperAdmin = (token as { superAdmin?: boolean } | null)?.superAdmin === true;
+    if (userRole === 'admin') {
+      const decision = decideAdminAccess({ pathname, method: req.method, referer: req.headers.get('referer'), claim: accessClaim, superAdmin: isSuperAdmin });
       if (!decision.allow) {
         if (pathname.startsWith('/api/')) {
           return addAppVersionHeader(NextResponse.json({ error: decision.message }, { status: 403 }));

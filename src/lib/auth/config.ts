@@ -8,7 +8,7 @@ import { getBaseUrl } from '@/lib/config';
 import { verify } from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
 import { grantDietPlanAccessIfPublished } from '@/lib/auth/onboarding-access';
-import { loadAccessClaimCached } from '@/lib/db/repository/native-access-roles';
+import { loadAdminAccessCached } from '@/lib/db/repository/native-access-roles';
 
 /**
  * In-memory cache for user active-status checks in the session callback.
@@ -325,13 +325,16 @@ export const authOptions: NextAuthOptions = {
       }
 
       // Custom admin roles: a restricted admin's access lives in the token and is re-read every minute,
-      // so a role change reaches them on their next page load. No role = Super Admin (full access, as before).
+      // so a role change reaches them on their next page load. No role = full access, as before.
+      // superAdmin marks the admins who may manage Roles & Access.
       if (token.sub && token.role === UserRole.ADMIN &&
         (user || !token.accessCheckedAt || Date.now() - Number(token.accessCheckedAt) > 60_000)) {
         try {
-          const claim = await loadAccessClaimCached(getNativeDatabase(), token.sub);
+          const { claim, superAdmin } = await loadAdminAccessCached(getNativeDatabase(), token.sub);
           if (claim) token.access = claim;
           else delete token.access;
+          if (superAdmin) token.superAdmin = true;
+          else delete token.superAdmin;
           token.accessCheckedAt = Date.now();
         } catch (error) {
           console.error('Access role check failed:', error);
@@ -394,8 +397,9 @@ export const authOptions: NextAuthOptions = {
         session.user.emailVerified = token.emailVerified as boolean;
         session.user.sessionId = token.sessionId as string;
         session.user.sessionStartedAt = token.sessionStartedAt as number;
-        // Custom admin role (null = Super Admin / full access)
+        // Custom admin role (null = full access) and whether they may manage Roles & Access
         session.user.access = token.access ?? null;
+        session.user.superAdmin = token.superAdmin === true;
 
         // Include onboardingCompleted for client users
         session.user.onboardingCompleted = token.onboardingCompleted as boolean ?? true;

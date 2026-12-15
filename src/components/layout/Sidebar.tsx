@@ -38,7 +38,7 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { UserRole } from '@/types';
-import { canAccess, matchesPrefix, sectionForPage, SUPER_ADMIN_PAGES } from '@/lib/access/admin-access';
+import { canAccess, FULL_ACCESS_PAGES, matchesPrefix, sectionForPage, SUPER_ADMIN_ONLY_PAGES } from '@/lib/access/admin-access';
 
 interface SidebarProps {
   className?: string;
@@ -473,11 +473,12 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
   const navigationItems = getNavigationItems(session.user.role);
 
   // Filter out Dashboard from sidebar nav items (it's shown in header)
-  // Restricted admins (custom role) only see the sections their role can view. Super Admins see everything.
+  // Roles & Access is shown only to Super Admins. Restricted admins (custom role) only see the sections their role can view.
   const access = session.user.access ?? null;
   const canOpen = (href: string) => {
-    if (!access) return true;
-    if (SUPER_ADMIN_PAGES.some(p => matchesPrefix(href, p))) return false;
+    if (SUPER_ADMIN_ONLY_PAGES.some(p => matchesPrefix(href, p))) return session.user.superAdmin === true;
+    if (!access || session.user.superAdmin) return true;
+    if (FULL_ACCESS_PAGES.some(p => matchesPrefix(href, p))) return false;
     const section = sectionForPage(href);
     return !section || canAccess(access, section.key, 'view');
   };

@@ -6,13 +6,14 @@ jest.mock('sonner', () => ({toast: {success: jest.fn(), error: jest.fn()}}));
 jest.mock('@/components/layout/DashboardLayout', () => ({__esModule: true, default: ({children}: any) => <main>{children}</main>}));
 import RolesPage from '@/app/admin/roles/page';
 
-const ME = 'a'.repeat(24), NEHA = 'c'.repeat(24), ROLE = 'f'.repeat(24);
+const ME = 'a'.repeat(24), NEHA = 'c'.repeat(24), BOSS = 'e'.repeat(24), ROLE = 'f'.repeat(24);
 const state = () => ({
   sections: [{key: 'users', label: 'Users'}, {key: 'clients', label: 'All Clients'}],
   roles: [{_id: ROLE, name: 'View only', description: '', permissions: {users: {view: true}}, members: 1}],
   admins: [
-    {_id: ME, name: 'Krishna', email: 'k@x.com', status: 'active', accessRoleId: null, isYou: true},
-    {_id: NEHA, name: 'Neha', email: 'n@x.com', status: 'active', accessRoleId: ROLE, isYou: false},
+    {_id: ME, name: 'Krishna', email: 'k@x.com', status: 'active', accessRoleId: null, superAdmin: true, lockedSuper: false, isYou: true},
+    {_id: NEHA, name: 'Neha', email: 'n@x.com', status: 'active', accessRoleId: ROLE, superAdmin: false, lockedSuper: false, isYou: false},
+    {_id: BOSS, name: 'Boss', email: 'b@x.com', status: 'active', accessRoleId: null, superAdmin: true, lockedSuper: true, isYou: false},
   ],
 });
 let calls: Array<{url: string; method: string; body?: any}> = [];
@@ -30,6 +31,8 @@ test('lists roles and admins; your own access cannot be changed', async () => {
   expect((await screen.findAllByText('View only')).length).toBeGreaterThan(0);
   expect(screen.getByText(/1 of 2 sections, view only/)).toBeInTheDocument();
   expect(screen.getByLabelText('Access for Krishna')).toBeDisabled();
+  expect((screen.getByLabelText('Access for Krishna') as HTMLSelectElement).value).toBe('super');
+  expect(screen.getByLabelText('Access for Boss')).toBeDisabled(); // set in the server settings
   expect((screen.getByLabelText('Access for Neha') as HTMLSelectElement).value).toBe(ROLE);
   expect(screen.getByRole('button', {name: /Delete/})).toBeDisabled(); // role still has an admin
 });
@@ -47,7 +50,7 @@ test('creating a role: ticking Edit also ticks View, and the form is sent', asyn
   expect(calls.find(c => c.method === 'POST')).toMatchObject({url: '/api/admin/access-roles', body: {name: 'Clients editor', permissions: {clients: {view: true, edit: true}}}});
 });
 
-test('"View everything" preset and making an admin Super Admin again', async () => {
+test('"View everything" preset, full access and Super Admin choices', async () => {
   render(<RolesPage />);
   await screen.findAllByText('View only');
   fireEvent.click(screen.getByRole('button', {name: /New role/}));
@@ -57,7 +60,10 @@ test('"View everything" preset and making an admin Super Admin again', async () 
   expect(within(dialog).getByLabelText('Delete Users')).not.toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', {name: 'Cancel'}));
 
-  fireEvent.change(screen.getByLabelText('Access for Neha'), {target: {value: '__super__'}});
+  fireEvent.change(screen.getByLabelText('Access for Neha'), {target: {value: 'full'}});
   await waitFor(() => expect(calls.some(c => c.url === '/api/admin/access-roles/assign')).toBe(true));
-  expect(calls.find(c => c.url === '/api/admin/access-roles/assign')?.body).toEqual({userId: NEHA, roleId: null});
+  expect(calls.find(c => c.url === '/api/admin/access-roles/assign')?.body).toEqual({userId: NEHA, access: 'full'});
+  fireEvent.change(screen.getByLabelText('Access for Neha'), {target: {value: 'super'}});
+  await waitFor(() => expect(calls.filter(c => c.url === '/api/admin/access-roles/assign').length).toBe(2));
+  expect(calls.filter(c => c.url === '/api/admin/access-roles/assign')[1].body).toEqual({userId: NEHA, access: 'super'});
 });
