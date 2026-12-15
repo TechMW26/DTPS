@@ -535,6 +535,13 @@ export default function AdminUsersPage() {
           phone: fullPhone,
           createdByStaff: true, // Flag to indicate admin is creating the user
         };
+        // The server expects lists for credentials/specializations and no empty optional fields.
+        const toList = (v: string) => v.split(',').map((s: string) => s.trim()).filter(Boolean);
+        createBody.credentials = toList(form.credentials || '');
+        createBody.specializations = toList(form.specializations || '');
+        for (const key of ['gender', 'dateOfBirth', 'bio', 'experience', 'consultationFee']) {
+          if (createBody[key] === '' || createBody[key] == null) delete createBody[key];
+        }
         // Remove email if empty for client users
         if (form.role === UserRole.CLIENT && !form.email) {
           delete createBody.email;
