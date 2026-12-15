@@ -440,6 +440,13 @@ const quickActions = [
 const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || '?';
 
 export default function AdminDashboard() {
+  // Shown when a restricted admin is sent back here from a section their role cannot open.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('denied') === '1') {
+      toast.error("Your role doesn't have access to that section.");
+    }
+  }, []);
+
   const { data: session } = useSession();
 
   // Dynamic data state
