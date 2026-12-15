@@ -1,4 +1,5 @@
 import { UserRole } from './index';
+import type { AccessClaim } from '@/lib/access/admin-access';
 
 declare module 'next-auth' {
   interface Session {
@@ -24,6 +25,8 @@ declare module 'next-auth' {
       totalSpent?: number;
       sessionId?: string;
       sessionStartedAt?: number;
+      // Custom admin role; null means Super Admin (full access)
+      access?: AccessClaim | null;
     };
   }
 
@@ -72,5 +75,8 @@ declare module 'next-auth/jwt' {
     totalSpent?: number;
     sessionId?: string;
     sessionStartedAt?: number;
+    // Custom admin role (absent = Super Admin) and when it was last read
+    access?: AccessClaim;
+    accessCheckedAt?: number;
   }
 }

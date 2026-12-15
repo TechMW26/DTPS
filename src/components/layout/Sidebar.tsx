@@ -38,6 +38,7 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { UserRole } from '@/types';
+import { canAccess, matchesPrefix, sectionForPage, SUPER_ADMIN_PAGES } from '@/lib/access/admin-access';
 
 interface SidebarProps {
   className?: string;
@@ -442,6 +443,12 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
             description: 'Manage staff permissions'
           },
           {
+            href: '/admin/roles',
+            label: 'Roles & Access',
+            icon: Shield,
+            description: 'Custom admin roles: view, add, edit, delete'
+          },
+          {
             href: '/profile',
             label: 'Profile',
             icon: User,
@@ -466,7 +473,18 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
   const navigationItems = getNavigationItems(session.user.role);
 
   // Filter out Dashboard from sidebar nav items (it's shown in header)
-  const filteredNavItems = navigationItems.filter(item => item.label !== 'Dashboard');
+  // Restricted admins (custom role) only see the sections their role can view. Super Admins see everything.
+  const access = session.user.access ?? null;
+  const canOpen = (href: string) => {
+    if (!access) return true;
+    if (SUPER_ADMIN_PAGES.some(p => matchesPrefix(href, p))) return false;
+    const section = sectionForPage(href);
+    return !section || canAccess(access, section.key, 'view');
+  };
+  const filteredNavItems = navigationItems
+    .filter(item => item.label !== 'Dashboard')
+    .map((item: any) => item.children ? { ...item, children: item.children.filter((child: any) => canOpen(child.href)) } : item)
+    .filter((item: any) => item.children ? item.children.length > 0 : canOpen(item.href));
 
   const dashboardHref = session?.user?.role === UserRole.ADMIN
     ? '/dashboard/admin'

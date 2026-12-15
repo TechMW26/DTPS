@@ -2,6 +2,7 @@ import { withAuth } from 'next-auth/middleware';
 import { NextResponse, NextRequest } from 'next/server';
 import { UserRole } from '@/types';
 import { isClientUserPath } from '@/lib/routing/client-paths';
+import { decideAdminAccess, type AccessClaim } from '@/lib/access/admin-access';
 
 // App version for cache busting
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || process.env.npm_package_version || '1.0.0';
@@ -111,6 +112,21 @@ export default withAuth(
 
     // Normalize role to lowercase for comparison
     const userRole = token?.role?.toLowerCase();
+
+    // Custom admin roles: a restricted admin may only open and change the sections their role allows.
+    // Admins without a custom role (Super Admins) skip this entirely, so their access is unchanged.
+    const accessClaim = (token as { access?: AccessClaim } | null)?.access;
+    if (accessClaim && userRole === 'admin') {
+      const decision = decideAdminAccess({ pathname, method: req.method, referer: req.headers.get('referer'), claim: accessClaim });
+      if (!decision.allow) {
+        if (pathname.startsWith('/api/')) {
+          return addAppVersionHeader(NextResponse.json({ error: decision.message }, { status: 403 }));
+        }
+        const deniedUrl = new URL(decision.redirectTo || '/dashboard/admin', req.url);
+        deniedUrl.searchParams.set('denied', '1');
+        return NextResponse.redirect(deniedUrl);
+      }
+    }
 
     // Check if user is trying to access a role-specific route
     // Admin routes - allow anyone with admin in their role
