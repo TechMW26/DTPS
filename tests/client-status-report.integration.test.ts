@@ -37,15 +37,19 @@ beforeEach(() => {
       [c(1)]: {role: 'client', assignedDietitian: DT1, clientStatus: 'active', createdAt: new Date('2026-09-10T10:00:00Z')},
       [c(2)]: {role: 'client', assignedDietitian: DT1, clientStatus: 'lead', createdAt: new Date('2026-10-05T10:00:00Z')},
       [c(3)]: {role: 'client', assignedDietitian: DT2, clientStatus: 'inactive', createdAt: new Date('2026-06-01T10:00:00Z')},
-      [c(4)]: {role: 'client', clientStatus: 'on_hold', createdAt: new Date('2026-11-30T20:00:00Z')}, // 1 Dec in India
+      [c(4)]: {role: 'client', clientStatus: 'on_hold', holdStatus: {isOnHold: true}, createdAt: new Date('2026-11-30T20:00:00Z')}, // 1 Dec in India
       [c(5)]: {role: 'client', assignedDietitian: DT2, assignedDietitians: [DT1, DT2], clientStatus: 'active', createdAt: new Date('2026-05-01T10:00:00Z')}, // DT1 is secondary
     },
     unifiedpayments: {
       p1: {client: c(1), planName: 'Weight Loss', durationLabel: '1 month', status: 'paid', paidAt: new Date('2026-09-11T00:00:00Z')},
-      p2: {client: c(1), planName: 'Weight Loss (Extension)', durationDays: 90, status: 'paid', paidAt: new Date('2026-11-01T00:00:00Z')},
+      p2: {client: c(1), planName: 'Weight Loss (Extension)', durationDays: 90, status: 'paid', paidAt: new Date('2026-11-01T00:00:00Z'), expectedEndDate: new Date('2099-01-31T00:00:00Z')},
       p3: {client: c(1), planName: 'Thyroid', durationLabel: '6 Months', status: 'pending', createdAt: new Date('2026-12-01T00:00:00Z')},
       p4: {client: c(2), planName: 'Thyroid', durationLabel: '10 Days', status: 'pending', createdAt: new Date('2026-10-06T00:00:00Z')},
       p5: {client: c(3), planName: 'Weight Loss', durationLabel: '2 Months', status: 'cancelled', createdAt: new Date('2026-06-02T00:00:00Z')},
+      // Payments with no plan name only decide the live status (same as the All Clients page).
+      p6: {client: c(3), status: 'paid', expectedEndDate: new Date('2026-07-01T00:00:00Z')},
+      p7: {client: c(4), status: 'paid', expectedEndDate: new Date('2099-01-31T00:00:00Z')},
+      p8: {client: c(5), paymentStatus: 'paid', endDate: new Date('2099-01-31T00:00:00Z')},
     },
   };
 });
@@ -72,6 +76,20 @@ describe('client status report', () => {
     expect(find(out.rows, '', 'hold')).toHaveLength(1);
     expect(out.dietitians).toEqual([{id: DT1, name: 'Asha Rao', status: 'active'}, {id: DT2, name: 'Bina', status: 'inactive'}]);
     expect(writes).toEqual([]);
+  });
+
+  it('uses the same live status as the All Clients page, not the saved clientStatus field', async () => {
+    // Saved as active, but the plan ended: All Clients shows inactive, so the report must too.
+    data.unifiedpayments.p2.expectedEndDate = new Date('2026-11-15T00:00:00Z');
+    // Saved as active, but never paid: All Clients shows lead.
+    data.unifiedpayments.p8.paymentStatus = 'failed';
+    const out = await nativeClientReport(db, ADMIN, q());
+    expect(find(out.rows, DT1, 'active')).toEqual([]);
+    expect(find(out.rows, DT1, 'inactive')).toEqual([{dt: DT1, role: 'primary', plan: 'Weight Loss (Extension)', status: 'inactive', duration: '3 Months', count: 1}]);
+    expect(find(out.rows, DT2, 'lead')).toEqual([{dt: DT2, role: 'primary', plan: NO_PLAN, status: 'lead', duration: NO_DURATION, count: 1}]);
+    // Hold only applies to a paying client; without payment they are a lead.
+    delete data.unifiedpayments.p7;
+    expect(find((await nativeClientReport(db, ADMIN, q())).rows, '', 'lead')).toHaveLength(1);
   });
 
   it('filters by joined date or plan date in India time', async () => {

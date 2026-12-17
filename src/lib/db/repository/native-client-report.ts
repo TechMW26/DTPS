@@ -1,5 +1,7 @@
 import {Filter,type MongoDatabase,type DocumentData} from '@/lib/db/mongo-types';
 import {NativeDirectoryError} from './native-client-directory';
+import {nativeDates} from './native-plan-editor';
+import {computeClientStatusFromDocs} from '@/lib/status/computeClientStatus';
 
 // Admin "Client Status Report": how many clients each dietitian has, split by client status,
 // plan and plan duration. Read-only: it never writes to the database.
@@ -34,11 +36,6 @@ export function durationLabelOf(label:unknown,days:unknown){
  if(n%30===0)return `${n/30} Month${n===30?'':'s'}`;
  return `${n} Day${n===1?'':'s'}`;
 }
-export function clientStatusOf(row:DocumentData){
- const raw=String(row.clientStatus||'').trim().toLowerCase().replace(/[\s-]+/g,'_');
- if(raw==='on_hold')return 'hold';
- return raw||'lead';
-}
 /** IST day bounds, so "1 Sep to 30 Nov" means the whole of those days in India. */
 export function istRange(from?:string|null,to?:string|null){
  if(from&&!DAY.test(from))throw new NativeDirectoryError('Invalid from date');
@@ -53,8 +50,8 @@ async function requireAdmin(db:MongoDatabase,actorId:string){
  if(!actor.exists||actor.get('role')!=='admin'||actor.get('status')!=='active')throw new NativeDirectoryError('Admin access required',403);
 }
 
-const CLIENT_FIELDS=['assignedDietitian','assignedDietitians','clientStatus','createdAt'] as const;
-const PAYMENT_FIELDS=['client','planName','durationLabel','durationDays','status','paymentStatus','paidAt','createdAt'] as const;
+const CLIENT_FIELDS=['assignedDietitian','assignedDietitians','clientStatus','holdStatus','createdAt'] as const;
+const PAYMENT_FIELDS=['client','planName','durationLabel','durationDays','status','paymentStatus','paidAt','createdAt','expectedEndDate','endDate'] as const;
 type Doc={id:string;data():DocumentData|undefined};
 
 /** Shared counting rule for every report: each client once under their primary dietitian, and once under
@@ -65,8 +62,10 @@ function countClients(clientDocs:Doc[],paymentDocs:Doc[],params:URLSearchParams,
  const {start,end}=istRange(params.get('from'),params.get('to'));
  // Latest purchased plan per client, and latest still-open plan link as a fallback.
  const bought=new Map<string,{row:DocumentData;at:number}>(),pending=new Map<string,{row:DocumentData;at:number}>();
+ const paymentsOf=new Map<string,DocumentData[]>();
  for(const doc of paymentDocs){
   const row=doc.data()||{},client=String(row.client||'');
+  if(client){const list=paymentsOf.get(client)||[];list.push(nativeDates(row));paymentsOf.set(client,list);}
   if(!client||!String(row.planName||'').trim())continue;
   const at=(asDate(row.paidAt)??asDate(row.createdAt))?.getTime()??0;
   const target=isPurchased(row)?bought:isDead(row)?null:pending;
@@ -84,7 +83,8 @@ function countClients(clientDocs:Doc[],paymentDocs:Doc[],params:URLSearchParams,
   if(end&&when!>end)continue;
   const base={
    plan:plan?String(plan.row.planName).replace(/\s+/g,' ').trim():NO_PLAN,
-   status:clientStatusOf(row),
+   // Same live status as the All Clients page and client profiles: from payments, end dates and hold.
+   status:computeClientStatusFromDocs(paymentsOf.get(doc.id)||[],!!row.holdStatus?.isOnHold) as string,
    duration:plan?durationLabelOf(plan.row.durationLabel,plan.row.durationDays):NO_DURATION,
   };
   const primary=String(row.assignedDietitian||'');
