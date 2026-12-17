@@ -1138,6 +1138,9 @@ export default function PlanningSection({
         page: page.toString(),
         limit: TEMPLATES_PER_PAGE.toString(),
         skip: ((page - 1) * TEMPLATES_PER_PAGE).toString(),
+        // Only names and labels for the list. The full template (all days and meals) is
+        // loaded when one is clicked, so the dialog opens fast even with big templates.
+        summary: "true",
         ...(search && { search }),
         // Show every template the dietitian made. Filtering by the plan's goal hid templates
         // whose category differed (the goal defaults to weight-loss for a new plan).
@@ -1193,7 +1196,36 @@ export default function PlanningSection({
   }, [templateSearch, primaryGoal]);
 
   // Load template data into form
-  const loadTemplate = (template: DietTemplate) => {
+  // The list holds summaries only. Load the full chosen template, with the same
+  // permissions and the same shape the list used to return.
+  const [loadingTemplateId, setLoadingTemplateId] = useState<string | null>(null);
+  const loadTemplate = async (summary: DietTemplate) => {
+    if (loadingTemplateId) return;
+    let template = summary;
+    if (!Array.isArray(summary.meals) && summary._id) {
+      setLoadingTemplateId(summary._id);
+      try {
+        const params = new URLSearchParams({ id: summary._id, limit: "1" });
+        const url =
+          templateType === "plan"
+            ? `/api/meal-plan-templates?templateType=plan&${params.toString()}`
+            : `/api/diet-templates?${params.toString()}`;
+        const res = await fetch(url);
+        const data = res.ok ? await res.json() : null;
+        const full = data?.success ? data.templates?.[0] : null;
+        if (!full) {
+          toast.error("Could not open this template. Please try again.");
+          return;
+        }
+        template = full;
+      } catch (error) {
+        console.error("Error loading template:", error);
+        toast.error("Could not open this template. Please try again.");
+        return;
+      } finally {
+        setLoadingTemplateId(null);
+      }
+    }
     // For diet templates with meals, switch to mapping view inside the same dialog
     if (template.meals && template.meals.length > 0) {
       setPendingTemplate(template);
@@ -4209,13 +4241,17 @@ export default function PlanningSection({
                                 {templates.map((template) => (
                                   <div
                                     key={template._id}
-                                    className="border rounded-lg p-3 cursor-pointer hover:border-blue-500 hover:bg-blue-50/50 transition-colors"
+                                    className={`border rounded-lg p-3 cursor-pointer hover:border-blue-500 hover:bg-blue-50/50 transition-colors${loadingTemplateId === template._id ? " opacity-60 pointer-events-none" : ""}`}
+                                    aria-busy={loadingTemplateId === template._id}
                                     onClick={() => loadTemplate(template)}
                                   >
                                     <div className="flex items-center justify-between gap-3">
                                       <div className="flex-1 min-w-0">
                                         <h4 className="font-medium text-gray-900 truncate">
                                           {template.name}
+                                          {loadingTemplateId === template._id && (
+                                            <span className="ml-2 text-xs font-normal text-blue-600">Opening...</span>
+                                          )}
                                         </h4>
                                         {template.description && (
                                           <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
@@ -4758,13 +4794,17 @@ export default function PlanningSection({
                                 {templates.map((template) => (
                                   <div
                                     key={template._id}
-                                    className="border rounded-lg p-3 hover:border-blue-400 hover:bg-blue-50/50 cursor-pointer transition-colors"
+                                    className={`border rounded-lg p-3 hover:border-blue-400 hover:bg-blue-50/50 cursor-pointer transition-colors${loadingTemplateId === template._id ? " opacity-60 pointer-events-none" : ""}`}
+                                    aria-busy={loadingTemplateId === template._id}
                                     onClick={() => loadTemplate(template)}
                                   >
                                     <div className="flex items-center justify-between gap-3">
                                       <div className="flex-1 min-w-0">
                                         <h4 className="font-medium text-gray-900 truncate">
                                           {template.name}
+                                          {loadingTemplateId === template._id && (
+                                            <span className="ml-2 text-xs font-normal text-blue-600">Opening...</span>
+                                          )}
                                         </h4>
                                         {template.description && (
                                           <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
