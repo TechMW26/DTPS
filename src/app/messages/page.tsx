@@ -1319,6 +1319,11 @@ function ClientMessagesUI() {
                             : "bg-white text-gray-900 rounded-tl-none"
                         }`}
                       >
+                        {!isSent && (message as any).byColleague && (
+                          <p className="mb-1 text-[11px] font-medium text-amber-700">
+                            {message.sender?.firstName} {message.sender?.lastName} (earlier {(message.sender as any)?.role === "health_counselor" ? "HC" : "dietitian"})
+                          </p>
+                        )}
                         {/* Image Messages */}
                         {message.type === "image" &&
                           message.attachments?.[0] && (

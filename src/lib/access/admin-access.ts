@@ -42,6 +42,7 @@ export const ADMIN_ACCESS_SECTIONS: AccessSection[] = [
   {key: 'analytics', label: 'Analytics', pages: ['/analytics'], apis: ['/api/analytics']},
   {key: 'revenue_report', label: 'Revenue Report', pages: ['/revenue-report'], apis: []},
   {key: 'reports', label: 'Reports', pages: ['/admin/reports'], apis: ['/api/admin/reports']},
+  {key: 'chats', label: 'Client Chats', pages: ['/admin/chats'], apis: ['/api/admin/chats']},
   {key: 'payments', label: 'Payments', pages: ['/admin/payments'], apis: ['/api/admin/payments', '/api/payment-links', '/api/payments', '/api/invoices', '/api/receipts']},
   {key: 'other_payments', label: 'Other Platform Payments', pages: ['/admin/other-platform-payments'], apis: ['/api/other-platform-payments']},
   {key: 'content', label: 'Content (blogs, tags, goals, transformations)', pages: ['/admin/content', '/admin/blogs', '/admin/tags', '/admin/goal-categories', '/admin/transformations'], apis: ['/api/admin/blogs', '/api/admin/tags', '/api/tags', '/api/admin/goal-categories', '/api/admin/transformations']},

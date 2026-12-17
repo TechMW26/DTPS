@@ -330,6 +330,12 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
             description: 'Client status reports and Excel export'
           },
           {
+            href: '/admin/chats',
+            label: 'Client Chats',
+            icon: MessageCircle,
+            description: 'Read dietitian and health counselor chats with a client'
+          },
+          {
             href: '/admin/payments',
             label: 'User Payments',
             icon: CreditCard,

@@ -50,7 +50,84 @@ export async function assertNativeMessagePeer(db:MongoDatabase,userId:string,pee
  if(!canSendNativeMessage(sender.data()!,recipient.data()!,userId,peer))throw new NativeMessageError('You cannot message this user',403);
  return {sender:sender.data()!,recipient:recipient.data()!};
 }
+// ---- Team chat history ----
+// A client's chats belong to the client's care team, not to one staff member. When a client moves to a new
+// dietitian (or health counselor), or a dietitian is added as a secondary dietitian, they see the client's
+// earlier chats with other dietitians (or other health counselors) too. Dietitians never see health counselor
+// chats and the other way round.
+export const TEAM_ROLES=['dietitian','health_counselor'] as const;
+export type TeamRole=typeof TEAM_ROLES[number];
+const assignmentFields=(role:TeamRole)=>role==='dietitian'?['assignedDietitian','assignedDietitians']:['assignedHealthCounselor','assignedHealthCounselors'];
+/** Is this staff member the client's primary or secondary dietitian / health counselor? */
+export function isOnClientTeam(client:DocumentData|undefined,staffId:string,role:TeamRole){
+ if(!client)return false;
+ const [single,many]=assignmentFields(role);
+ return client[single]===staffId||(Array.isArray(client[many])&&client[many].includes(staffId));
+}
+const millis=(value:any)=>{const date=typeof value?.toDate==='function'?value.toDate():value instanceof Date?value:new Date(value);const ms=date.getTime();return Number.isFinite(ms)?ms:0;};
+/** The client's messages with anyone of the given staff role (or with extraIds), newest first, without deleted ones. */
+export async function teamClientMessageIds(db:MongoDatabase,clientId:string,role:TeamRole|'admin-any',extraIds:string[]=[]){
+ const rows=await db.collection('messages').where(Filter.or(Filter.where('sender','==',clientId),Filter.where('receiver','==',clientId))).select('sender','receiver','createdAt','deletedAt').get();
+ const others=[...new Set(rows.docs.map(row=>row.get('sender')===clientId?row.get('receiver'):row.get('sender')))].filter((id):id is string=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id));
+ const roleOf=new Map<string,string>();
+ for(let i=0;i<others.length;i+=100){
+  const people=await db.getAll(...others.slice(i,i+100).map(id=>db.collection('users').doc(id)),{fieldMask:['role']});
+  people.forEach(person=>{if(person.exists)roleOf.set(person.id,String(person.get('role')||''));});
+ }
+ const wanted=(other:string)=>extraIds.includes(other)||(role==='admin-any'?TEAM_ROLES.includes(roleOf.get(other) as TeamRole):roleOf.get(other)===role);
+ return rows.docs
+  .filter(row=>!row.get('deletedAt')&&wanted(row.get('sender')===clientId?row.get('receiver'):row.get('sender')))
+  .map(row=>({id:row.id,at:millis(row.get('createdAt'))}))
+  .sort((a,b)=>b.at-a.at||(a.id<b.id?1:a.id>b.id?-1:0));
+}
+/** Builds a page of messages from ids sorted newest first; returns them oldest first, like the chat. */
+async function teamMessagePage(db:MongoDatabase,ordered:Array<{id:string}>,page:number,limit:number,viewerId:string,clientId:string,markRead:boolean){
+ const pick=ordered.slice((page-1)*limit,page*limit);
+ const docs=pick.length?await db.getAll(...pick.map(item=>db.collection('messages').doc(item.id))):[];
+ const live=docs.filter(doc=>doc.exists&&!doc.get('deletedAt'));
+ if(markRead){
+  const unread=live.filter(row=>row.get('receiver')===viewerId&&!row.get('isRead'));
+  if(unread.length)await db.runTransaction(async tx=>{
+   const fresh=await tx.getAll(...unread.map(row=>row.ref));
+   for(const row of fresh)if(row.exists&&!row.get('deletedAt')&&!row.get('isRead')&&row.get('receiver')===viewerId)tx.update(row.ref,{isRead:true,readAt:new Date()});
+  });
+ }
+ const people=new Map<string,Promise<Awaited<ReturnType<typeof publicPerson>>>>();
+ const messages=await Promise.all(live.reverse().map(async row=>{
+  const view=await nativeMessageView(db,row.id,{...row.data()!,...(markRead&&row.get('receiver')===viewerId?{isRead:true}:{})},people);
+  // Sent by a colleague (an earlier or other dietitian / counselor), not by the viewer or the client.
+  if(row.get('sender')!==viewerId&&row.get('sender')!==clientId)view.byColleague=true;
+  return view;
+ }));
+ const total=ordered.length;
+ return {messages,total,pagination:{page,limit,total,pages:Math.ceil(total/limit),hasMore:page*limit<total}};
+}
+/** Staff view of a client chat: the client's whole history with the viewer's role, when they are on the client's team. */
+async function listTeamClientMessages(db:MongoDatabase,userId:string,peer:string,page:number,limit:number){
+ const [viewer,client]=await db.getAll(db.collection('users').doc(userId),db.collection('users').doc(peer));
+ const role=viewer.exists?viewer.get('role'):null;
+ if(!client.exists||client.get('role')!=='client'||!TEAM_ROLES.includes(role)||!isOnClientTeam(client.data(),userId,role))return null;
+ const ordered=await teamClientMessageIds(db,peer,role,[userId]);
+ return teamMessagePage(db,ordered,page,limit,userId,peer,true);
+}
+/** Admin, read-only: a client's chats with every dietitian ('dietitian') or every health counselor ('health_counselor'). */
+export async function listAdminClientChat(db:MongoDatabase,actorId:string,clientId:string,role:TeamRole,page:number,limit:number){
+ if(!idSchema.safeParse(clientId).success)throw new NativeMessageError('Invalid client ID',400);
+ const [actor,client]=await db.getAll(db.collection('users').doc(actorId),db.collection('users').doc(clientId));
+ if(!actor.exists||actor.get('role')!=='admin'||actor.get('status')!=='active')throw new NativeMessageError('Admin access required',403);
+ if(!client.exists||client.get('role')!=='client')throw new NativeMessageError('Client not found',404);
+ const ordered=await teamClientMessageIds(db,clientId,role);
+ const result=await teamMessagePage(db,ordered,page,limit,actorId,clientId,false);
+ const c=client.data()!;
+ const [single,many]=assignmentFields(role);
+ return {...result,client:{_id:clientId,firstName:c.firstName||'',lastName:c.lastName||'',clientId:c.clientId||'',current:{primary:c[single]||null,secondary:Array.isArray(c[many])?c[many]:[]}}};
+}
+
 export async function listNativeClientMessages(db:MongoDatabase,userId:string,peer:string|null,page:number,limit:number,staffMode=false){
+ if(peer&&staffMode&&idSchema.safeParse(peer).success&&idSchema.safeParse(userId).success){
+  const team=await listTeamClientMessages(db,userId,peer,page,limit);
+  if(team)return team;
+ }
  if(peer){
   if(!idSchema.safeParse(peer).success)throw new NativeMessageError('Invalid conversation user ID',400);
   const user=await db.collection('users').doc(userId).get();

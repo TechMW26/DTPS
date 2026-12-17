@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {type MongoDatabase} from '@/lib/db/mongo-types';
-import {canSendNativeMessage} from './native-messages';
+import {Filter} from '@/lib/db/mongo-types';
+import {canSendNativeMessage,isOnClientTeam,TEAM_ROLES,type TeamRole} from './native-messages';
 import {nativeDates} from './native-plan-editor';
 export const nativeConversationKey=(a:string,b:string)=>createHash('sha256').update([a,b].sort().join('\0')).digest('hex');
 export async function listNativeConversations(db:MongoDatabase,userId:string){
@@ -33,11 +34,15 @@ export async function listNativeConversations(db:MongoDatabase,userId:string){
    batch.forEach((row,i)=>{if(!fresh[i].exists||new Date(nativeDates(row.updatedAt)).getTime()>new Date(nativeDates(fresh[i].get('updatedAt'))).getTime())tx.set(refs[i],row);});
   });
  }
- const allRecords=[...byPeer.values()];
+ // Team history: assigned clients this staff member has not chatted with yet still show up when the client
+ // has chats with an earlier (or another) dietitian / health counselor, so the new one can read and continue them.
+ const role=actor.get('role');
+ if(TEAM_ROLES.includes(role))await addTeamConversations(db,userId,role,byPeer);
+ const allRecords:any[]=[...byPeer.entries()].map(([peer,row])=>({...(row as any),peer}));
  const result:any[]=[];
  for(let offset=0;offset<allRecords.length;offset+=100){
   const records=allRecords.slice(offset,offset+100);
-  const peers=await db.getAll(...records.map(item=>db.collection('users').doc(item.userIds.find((id:string)=>id!==userId)||userId)),{fieldMask:['firstName','lastName','email','avatar','role','status','assignedDietitian','assignedDietitians','assignedHealthCounselor','assignedHealthCounselors']});
+  const peers=await db.getAll(...records.map(item=>db.collection('users').doc(item.peer)),{fieldMask:['firstName','lastName','email','avatar','role','status','assignedDietitian','assignedDietitians','assignedHealthCounselor','assignedHealthCounselors']});
   const messages=await db.getAll(...records.map(item=>db.collection('messages').doc(item.lastMessageId)),{fieldMask:['content','type','sender','receiver','createdAt','isRead','deletedAt','_nativeExternalFields']});
   for(let i=0;i<records.length;i++){
    const peer=peers[i],message=messages[i];
@@ -57,4 +62,31 @@ export async function listNativeConversations(db:MongoDatabase,userId:string){
   }
  }
  return result.sort((a,b)=>new Date(b.lastMessage.createdAt).getTime()-new Date(a.lastMessage.createdAt).getTime());
+}
+
+async function addTeamConversations(db:MongoDatabase,userId:string,role:TeamRole,byPeer:Map<string,any>){
+ const [single,many]=role==='dietitian'?['assignedDietitian','assignedDietitians']:['assignedHealthCounselor','assignedHealthCounselors'];
+ const mine=await db.collection('users').where('role','==','client').where(Filter.or(Filter.where(single,'==',userId),Filter.where(many,'array-contains',userId))).select(single,many).get();
+ const clients=mine.docs.filter(doc=>!byPeer.has(doc.id)&&isOnClientTeam(doc.data(),userId,role)).map(doc=>doc.id);
+ const found:Array<{client:string;other:string;row:any}>=[];
+ for(let i=0;i<clients.length;i+=30){
+  const batch=new Set(clients.slice(i,i+30));
+  const rows=await db.collection('_nativeConversations').where('userIds','array-contains-any',[...batch]).get();
+  for(const doc of rows.docs){
+   const row=doc.data(),ids:string[]=Array.isArray(row.userIds)?row.userIds:[];
+   const client=ids.find(id=>batch.has(id)),other=ids.find(id=>id!==client);
+   if(client&&other&&row.lastMessageId)found.push({client,other,row});
+  }
+ }
+ const others=[...new Set(found.map(item=>item.other))],roleOf=new Map<string,string>();
+ for(let i=0;i<others.length;i+=100){
+  const people=await db.getAll(...others.slice(i,i+100).map(id=>db.collection('users').doc(id)),{fieldMask:['role']});
+  people.forEach(person=>{if(person.exists)roleOf.set(person.id,String(person.get('role')||''));});
+ }
+ const time=(value:any)=>new Date(nativeDates(value)).getTime()||0;
+ for(const item of found){
+  if(roleOf.get(item.other)!==role)continue;
+  const seen=byPeer.get(item.client);
+  if(!seen||time(item.row.updatedAt)>time(seen.updatedAt))byPeer.set(item.client,{userIds:item.row.userIds,lastMessageId:item.row.lastMessageId,updatedAt:item.row.updatedAt});
+ }
 }

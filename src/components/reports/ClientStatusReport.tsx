@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { buildPivot, cellKey, statusLabel, type PivotDietitian, type PivotFilters, type PivotSourceRow, type PivotView } from '@/lib/reports/client-status-pivot';
+import { buildPivot, cellKey, statusLabel, type PivotAssignment, type PivotDietitian, type PivotFilters, type PivotSourceRow, type PivotView } from '@/lib/reports/client-status-pivot';
 import { exportClientReportCsv, exportClientReportXlsx } from '@/lib/reports/export-client-report';
 import { IST_DAY, presetRange, type Preset } from '@/lib/reports/report-dates';
 
@@ -34,6 +34,11 @@ const VIEWS: Array<{ value: PivotView; label: string }> = [
   { value: 'dt-plan', label: 'Dietitian + plan' },
   { value: 'plan', label: 'By plan' },
 ];
+const ASSIGNMENTS: Array<{ value: PivotAssignment; label: string }> = [
+  { value: 'primary', label: 'Primary dietitian' },
+  { value: 'secondary', label: 'Secondary dietitian' },
+  { value: 'both', label: 'Primary + secondary' },
+];
 
 export type ReportScope = 'admin' | 'dietitian';
 
@@ -50,6 +55,9 @@ export function ClientStatusReport({ scope = 'admin' }: { scope?: ReportScope })
   const [plan, setPlan] = useState(ALL);
   const [statuses, setStatuses] = useState<string[]>([]);
   const [view, setView] = useState<PivotView>(isAdmin ? 'dt' : 'plan');
+  // Admin counts each client once (primary). A dietitian sees every client they work with, like their dashboard.
+  const defaultAssignment: PivotAssignment = isAdmin ? 'primary' : 'both';
+  const [assignment, setAssignment] = useState<PivotAssignment>(defaultAssignment);
   const [data, setData] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -80,7 +88,7 @@ export function ClientStatusReport({ scope = 'admin' }: { scope?: ReportScope })
     if (next !== 'custom') { const r = presetRange(next); setFrom(r.from); setTo(r.to); }
   }
   function resetFilters() {
-    choosePreset('all'); setBasis('joined'); setDtStatus('all'); setDietitianId(ALL); setPlan(ALL); setStatuses([]); setView(isAdmin ? 'dt' : 'plan');
+    choosePreset('all'); setBasis('joined'); setDtStatus('all'); setDietitianId(ALL); setPlan(ALL); setStatuses([]); setView(isAdmin ? 'dt' : 'plan'); setAssignment(defaultAssignment);
   }
   function toggleStatus(value: string) {
     setStatuses(prev => prev.includes(value) ? prev.filter(s => s !== value) : [...prev, value]);
@@ -97,14 +105,15 @@ export function ClientStatusReport({ scope = 'admin' }: { scope?: ReportScope })
   // A dietitian picked earlier may not match a newly chosen DT status.
   useEffect(() => { if (dietitianId !== ALL && !dietitianChoices.some(d => d.id === dietitianId)) setDietitianId(ALL); }, [dietitianChoices, dietitianId]);
 
-  const filters: PivotFilters = { dtStatus, dietitianId: dietitianId === ALL ? '' : dietitianId, plan: plan === ALL ? '' : plan, statuses, view };
+  const filters: PivotFilters = { dtStatus, dietitianId: dietitianId === ALL ? '' : dietitianId, plan: plan === ALL ? '' : plan, statuses, view, assignment };
   const pivot = useMemo(() => buildPivot(data?.rows || [], data?.dietitians || [], filters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, dtStatus, dietitianId, plan, statuses, view]);
+    [data, dtStatus, dietitianId, plan, statuses, view, assignment]);
 
   const periodText = from || to ? `${showDate(from) || 'Start'} to ${showDate(to) || 'today'}` : 'All time';
   const filtersLine = [
     `Period: ${periodText} (${basis === 'plan' ? 'plan purchase date' : 'client joined date'})`,
+    `Clients as: ${ASSIGNMENTS.find(a => a.value === assignment)?.label}`,
     isAdmin ? `DT: ${dtStatus === 'all' ? 'All' : statusLabel(dtStatus)}` : '',
     dietitianId !== ALL ? `Dietitian: ${data?.dietitians.find(d => d.id === dietitianId)?.name || ''}` : '',
     plan !== ALL ? `Plan: ${plan}` : '',
@@ -187,6 +196,14 @@ export function ClientStatusReport({ scope = 'admin' }: { scope?: ReportScope })
                   <SelectContent>
                     <SelectItem value="joined">Client joined date</SelectItem>
                     <SelectItem value="plan">Plan purchase date</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Dietitian type">
+                <Select value={assignment} onValueChange={(v) => setAssignment(v as PivotAssignment)}>
+                  <SelectTrigger aria-label="Dietitian type"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {ASSIGNMENTS.map(a => <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
@@ -289,16 +306,21 @@ export function ClientStatusReport({ scope = 'admin' }: { scope?: ReportScope })
               <div className={`max-h-[70vh] overflow-auto rounded-lg border ${loading ? 'opacity-60' : ''}`} role="region" aria-label="Client status report table" tabIndex={0}>
                 <table className="min-w-full border-collapse text-sm">
                   <thead className="sticky top-0 z-20">
-                    {/* One header row: the column colour shows the client status (see the legend above the table). */}
+                    {/* Two header rows, like the MIS sheet: client status on top, plan durations under it. */}
                     <tr>
-                      <th className="sticky left-0 z-30 min-w-[220px] border-b border-r bg-gray-100 px-3 py-2 text-left font-semibold text-gray-700">{firstHeader}</th>
+                      <th rowSpan={2} className="sticky left-0 z-30 min-w-[220px] border-b border-r bg-gray-100 px-3 py-2 text-left font-semibold text-gray-700">{firstHeader}</th>
+                      {pivot.columns.map(c => (
+                        <th key={`h-${c.status}`} colSpan={c.durations.length} scope="colgroup" className={`whitespace-nowrap border-b border-r px-3 py-1.5 text-center text-xs font-bold uppercase tracking-wide ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{statusLabel(c.status)}</th>
+                      ))}
+                      {showStatusTotals && pivot.columns.map(c => (
+                        <th key={`t-${c.status}`} rowSpan={2} className={`whitespace-nowrap border-b border-r px-3 py-2 text-center text-xs font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{statusLabel(c.status)} Total</th>
+                      ))}
+                      <th rowSpan={2} className="whitespace-nowrap border-b bg-gray-100 px-3 py-2 text-center text-xs font-semibold text-gray-800">Grand Total</th>
+                    </tr>
+                    <tr>
                       {pivot.columns.flatMap(c => c.durations.map(d => (
                         <th key={cellKey(c.status, d)} title={`${statusLabel(c.status)} - ${d}`} aria-label={`${statusLabel(c.status)} ${d}`} className={`whitespace-nowrap border-b border-r px-3 py-2 text-center text-xs font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{d}</th>
                       )))}
-                      {showStatusTotals && pivot.columns.map(c => (
-                        <th key={`t-${c.status}`} className={`whitespace-nowrap border-b border-r px-3 py-2 text-center text-xs font-semibold ${STATUS_HEAD[c.status] || 'bg-gray-100 text-gray-800'}`}>{statusLabel(c.status)} Total</th>
-                      ))}
-                      <th className="whitespace-nowrap border-b bg-gray-100 px-3 py-2 text-center text-xs font-semibold text-gray-800">Grand Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -342,7 +364,7 @@ export function ClientStatusReport({ scope = 'admin' }: { scope?: ReportScope })
             )}
             {data && (
               <p className="mt-3 text-xs text-gray-500">
-                {isAdmin ? 'Each client is counted once, under their primary dietitian and their latest purchased plan.' : 'Each client where you are the primary dietitian is counted once, under their latest purchased plan.'} Clients with only an unpaid plan link show that plan; clients with no plan show as &quot;No Plan Purchased, Only Registered.&quot; Updated {new Date(data.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.
+                {assignment === 'primary' ? (isAdmin ? 'Each client is counted once, under their primary dietitian and their latest purchased plan.' : 'Clients where you are the primary dietitian, under their latest purchased plan.') : assignment === 'secondary' ? 'Clients counted under the dietitians they are a secondary client of, with their latest purchased plan.' : (isAdmin ? 'Each client is counted under their primary and every secondary dietitian (same as the dietitian panels), so a client with two dietitians is counted twice in the grand total.' : 'Every client you work with (primary or secondary), the same as your dashboard, under their latest purchased plan.')} Clients with only an unpaid plan link show that plan; clients with no plan show as &quot;No Plan Purchased, Only Registered.&quot; Updated {new Date(data.generatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.
               </p>
             )}
           </CardContent>

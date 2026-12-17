@@ -1,10 +1,12 @@
 // Turns the client report counts into the pivot table the MIS team builds by hand in Excel:
 // rows = dietitian (and plan), columns = client status x plan duration, with totals.
-export interface PivotSourceRow{dt:string;plan:string;status:string;duration:string;count:number}
+export interface PivotSourceRow{dt:string;role?:'primary'|'secondary';plan:string;status:string;duration:string;count:number}
 export interface PivotDietitian{id:string;name:string;status:'active'|'inactive'}
 export type PivotView='dt'|'dt-plan'|'plan';
 /** statuses: the client statuses to show as columns; empty means all of them. */
-export interface PivotFilters{dtStatus:'all'|'active'|'inactive';dietitianId:string;plan:string;statuses:string[];view:PivotView}
+/** assignment: count clients under their primary dietitian, their secondary dietitians, or both (missing = primary). */
+export type PivotAssignment='primary'|'secondary'|'both';
+export interface PivotFilters{dtStatus:'all'|'active'|'inactive';dietitianId:string;plan:string;statuses:string[];view:PivotView;assignment?:PivotAssignment}
 export interface PivotColumn{status:string;durations:string[]}
 export interface PivotLine{kind:'row'|'sub'|'total';label:string;cells:Record<string,number>;statusTotals:Record<string,number>;total:number}
 export interface PivotSection{title:string;lines:PivotLine[]}
@@ -37,6 +39,7 @@ export function buildPivot(rows:PivotSourceRow[],dietitians:PivotDietitian[],fil
  const people=new Map(dietitians.map(d=>[d.id,d]));
  const dtStatusOf=(id:string)=>id?people.get(id)?.status??'inactive':'none';
  const kept=rows.filter(r=>
+  (filters.assignment==='both'||(r.role||'primary')===(filters.assignment||'primary'))&&
   (filters.dtStatus==='all'||dtStatusOf(r.dt)===filters.dtStatus)&&
   (!filters.dietitianId||r.dt===filters.dietitianId)&&
   (!filters.plan||r.plan===filters.plan)&&

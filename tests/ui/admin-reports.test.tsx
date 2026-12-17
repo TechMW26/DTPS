@@ -25,9 +25,10 @@ const report = {
   generatedAt: '2026-12-12T05:00:00.000Z', totalClients: 10, basis: 'joined',
   dietitians: [{id: DT1, name: 'Asha', status: 'active'}, {id: DT2, name: 'Bina', status: 'inactive'}],
   rows: [
-    {dt: DT1, plan: 'Weight Loss', status: 'active', duration: '1 Month', count: 3},
-    {dt: DT1, plan: 'Thyroid', status: 'lead', duration: '10 Days', count: 2},
-    {dt: DT2, plan: 'Weight Loss', status: 'inactive', duration: '1 Month', count: 5},
+    {dt: DT1, role: 'primary', plan: 'Weight Loss', status: 'active', duration: '1 Month', count: 3},
+    {dt: DT1, role: 'primary', plan: 'Thyroid', status: 'lead', duration: '10 Days', count: 2},
+    {dt: DT2, role: 'primary', plan: 'Weight Loss', status: 'inactive', duration: '1 Month', count: 5},
+    {dt: DT1, role: 'secondary', plan: 'Thyroid', status: 'active', duration: '1 Month', count: 4},
   ],
 };
 
@@ -39,8 +40,10 @@ beforeEach(() => {
 test('shows the pivot with active and inactive DT groups, and filters it', async () => {
   render(<AdminReportsPage />);
   const table = await screen.findByRole('table');
-  expect(within(table).getAllByRole('row')[0].closest('thead')!.querySelectorAll('tr')).toHaveLength(1);
-  expect(within(table).queryByRole('columnheader', {name: 'Active'})).toBeNull();
+  // Two header rows, like the MIS sheet: client status on top, durations under it.
+  expect(within(table).getAllByRole('row')[0].closest('thead')!.querySelectorAll('tr')).toHaveLength(2);
+  expect(within(table).getByRole('columnheader', {name: 'Active'})).toHaveAttribute('colspan', '1');
+  expect(within(table).getByRole('columnheader', {name: 'Active 1 Month'})).toBeTruthy();
   expect(within(table).getByRole('columnheader', {name: 'Active Total'})).toBeTruthy();
   expect(within(table).getByText('Active DT')).toBeTruthy();
   expect(within(table).getByText('Inactive DT')).toBeTruthy();
@@ -59,7 +62,7 @@ test('shows the pivot with active and inactive DT groups, and filters it', async
   expect(within(onlyLead).queryByText('Inactive')).toBeNull();
   expect(within(onlyLead).queryByText('Lead Total')).toBeNull();
   expect(within(onlyLead).getByRole('columnheader', {name: 'Lead 10 Days'})).toBeTruthy();
-  expect(within(onlyLead).getAllByRole('row')[0].querySelectorAll('th')).toHaveLength(3);
+  expect(within(onlyLead).getAllByRole('row')[0].querySelectorAll('th')).toHaveLength(3); // Dietitian, Lead, Grand Total
   expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('2');
   fireEvent.click(screen.getByRole('button', {name: 'Active'}));
   expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('5');
@@ -68,6 +71,18 @@ test('shows the pivot with active and inactive DT groups, and filters it', async
 
   fireEvent.click(screen.getByRole('button', {name: 'By plan'}));
   expect(within(screen.getByRole('table')).getByText('Weight Loss')).toBeTruthy();
+});
+
+test('admin: primary dietitian by default, with secondary and both on the Dietitian type filter', async () => {
+  render(<AdminReportsPage />);
+  await screen.findByRole('table');
+  expect((screen.getByLabelText('Dietitian type') as HTMLSelectElement).value).toBe('primary');
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('10');
+  fireEvent.change(screen.getByLabelText('Dietitian type'), {target: {value: 'secondary'}});
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('4');
+  fireEvent.change(screen.getByLabelText('Dietitian type'), {target: {value: 'both'}});
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('14');
+  expect(screen.getByText(/counted under their primary and every secondary dietitian/)).toBeTruthy();
 });
 
 test('dates are sent to the server and Excel export uses the current table', async () => {
@@ -99,6 +114,9 @@ test('dietitian report: own data from the dietitian endpoint, plan view only, no
   expect(within(table).getByRole('columnheader', {name: 'Plan'})).toBeTruthy();
   expect(within(table).getByText('Weight Loss')).toBeTruthy();
   expect(within(table).queryByText('Active DT')).toBeNull();
+  // Like their dashboard: primary and secondary clients together by default.
+  expect((screen.getByLabelText('Dietitian type') as HTMLSelectElement).value).toBe('both');
+  expect(screen.getByText('Total clients').nextSibling?.textContent).toBe('14');
   fireEvent.click(screen.getByRole('button', {name: /Export Excel/}));
   await waitFor(() => expect(exportXlsx).toHaveBeenCalled());
   const [, opts] = (exportXlsx.mock.calls[0] as any[]);
