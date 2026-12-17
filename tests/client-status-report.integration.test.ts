@@ -8,12 +8,20 @@ const c = (n: number) => n.toString(16).padStart(24, '9');
 let data: Record<string, Record<string, any>> = {};
 const snap = (id: string, row: any) => ({id, exists: Boolean(row), data: () => row, get: (k: string) => row?.[k]});
 const writes: string[] = [];
+// Evaluates plain where() calls and Filter.or / Filter.and objects the way the database does.
+const test = (r: any, f: any): boolean => {
+  if (f.operator === 'OR') return f.filters.some((x: any) => test(r, x));
+  if (f.operator === 'AND') return f.filters.every((x: any) => test(r, x));
+  if (f.operator === 'in') return f.value.includes(r[f.field]);
+  if (f.operator === 'array-contains') return Array.isArray(r[f.field]) && r[f.field].includes(f.value);
+  return r[f.field] === f.value;
+};
 const db: any = {
   collection: (name: string) => {
-    const query = (filters: Array<[string, unknown]>): any => ({
-      where: (f: string, op: string, v: unknown) => query([...filters, [f, op === 'in' ? {in: v} : v]]),
+    const query = (filters: any[]): any => ({
+      where: (f: any, op?: string, v?: unknown) => query([...filters, typeof f === 'object' ? f : {field: f, operator: op, value: v}]),
       select: () => query(filters),
-      get: async () => ({docs: Object.entries(data[name] || {}).filter(([, r]) => filters.every(([f, v]) => v && typeof v === 'object' && 'in' in (v as any) ? (v as any).in.includes(r[f]) : r[f] === v)).map(([id, r]) => snap(id, r))}),
+      get: async () => ({docs: Object.entries(data[name] || {}).filter(([, r]) => filters.every(f => test(r, f))).map(([id, r]) => snap(id, r))}),
     });
     return {...query([]), doc: (id: string) => ({get: async () => snap(id, data[name]?.[id]), set: async () => writes.push(id), update: async () => writes.push(id)})};
   },
@@ -30,6 +38,7 @@ beforeEach(() => {
       [c(2)]: {role: 'client', assignedDietitian: DT1, clientStatus: 'lead', createdAt: new Date('2026-10-05T10:00:00Z')},
       [c(3)]: {role: 'client', assignedDietitian: DT2, clientStatus: 'inactive', createdAt: new Date('2026-06-01T10:00:00Z')},
       [c(4)]: {role: 'client', clientStatus: 'on_hold', createdAt: new Date('2026-11-30T20:00:00Z')}, // 1 Dec in India
+      [c(5)]: {role: 'client', assignedDietitian: DT2, assignedDietitians: [DT1, DT2], clientStatus: 'active', createdAt: new Date('2026-05-01T10:00:00Z')}, // DT1 is secondary
     },
     unifiedpayments: {
       p1: {client: c(1), planName: 'Weight Loss', durationLabel: '1 month', status: 'paid', paidAt: new Date('2026-09-11T00:00:00Z')},
@@ -51,10 +60,15 @@ describe('client status report', () => {
 
   it('counts each client once, under the latest purchased plan, a pending link, or no plan', async () => {
     const out = await nativeClientReport(db, ADMIN, q());
-    expect(out.totalClients).toBe(4);
-    expect(find(out.rows, DT1, 'active')).toEqual([{dt: DT1, plan: 'Weight Loss (Extension)', status: 'active', duration: '3 Months', count: 1}]);
-    expect(find(out.rows, DT1, 'lead')).toEqual([{dt: DT1, plan: 'Thyroid', status: 'lead', duration: '10 Days', count: 1}]);
-    expect(find(out.rows, DT2, 'inactive')).toEqual([{dt: DT2, plan: NO_PLAN, status: 'inactive', duration: NO_DURATION, count: 1}]);
+    expect(out.totalClients).toBe(5);
+    expect(find(out.rows, DT1, 'active')).toEqual([
+      {dt: DT1, role: 'primary', plan: 'Weight Loss (Extension)', status: 'active', duration: '3 Months', count: 1},
+      {dt: DT1, role: 'secondary', plan: NO_PLAN, status: 'active', duration: NO_DURATION, count: 1},
+    ]);
+    // A secondary list that repeats the primary dietitian does not count them twice.
+    expect(find(out.rows, DT2, 'active')).toEqual([{dt: DT2, role: 'primary', plan: NO_PLAN, status: 'active', duration: NO_DURATION, count: 1}]);
+    expect(find(out.rows, DT1, 'lead')).toEqual([{dt: DT1, role: 'primary', plan: 'Thyroid', status: 'lead', duration: '10 Days', count: 1}]);
+    expect(find(out.rows, DT2, 'inactive')).toEqual([{dt: DT2, role: 'primary', plan: NO_PLAN, status: 'inactive', duration: NO_DURATION, count: 1}]);
     expect(find(out.rows, '', 'hold')).toHaveLength(1);
     expect(out.dietitians).toEqual([{id: DT1, name: 'Asha Rao', status: 'active'}, {id: DT2, name: 'Bina', status: 'inactive'}]);
     expect(writes).toEqual([]);
@@ -62,17 +76,21 @@ describe('client status report', () => {
 
   it('filters by joined date or plan date in India time', async () => {
     expect((await nativeClientReport(db, ADMIN, q({from: '2026-09-01', to: '2026-11-30'}))).totalClients).toBe(2);
+    expect((await nativeClientReport(db, ADMIN, q({from: '2026-05-01', to: '2026-05-01'}))).totalClients).toBe(1);
     expect((await nativeClientReport(db, ADMIN, q({from: '2026-12-01', to: '2026-12-01'}))).totalClients).toBe(1);
     const byPlan = await nativeClientReport(db, ADMIN, q({from: '2026-11-01', to: '2026-11-30', basis: 'plan'}));
     expect(byPlan.totalClients).toBe(1);
     expect(byPlan.rows[0]).toMatchObject({dt: DT1, plan: 'Weight Loss (Extension)'});
   });
 
-  it('gives a dietitian only their own primary clients, and nobody else the dietitian report', async () => {
+  it('gives a dietitian their own primary and secondary clients, and nobody else the dietitian report', async () => {
     const mine = await nativeDietitianClientReport(db, DT1, q());
-    expect(mine.totalClients).toBe(2);
+    expect(mine.totalClients).toBe(3);
     expect(mine.rows.every((r: any) => r.dt === DT1)).toBe(true);
-    expect(find(mine.rows, DT1, 'active')).toEqual([{dt: DT1, plan: 'Weight Loss (Extension)', status: 'active', duration: '3 Months', count: 1}]);
+    expect(find(mine.rows, DT1, 'active')).toEqual([
+      {dt: DT1, role: 'primary', plan: 'Weight Loss (Extension)', status: 'active', duration: '3 Months', count: 1},
+      {dt: DT1, role: 'secondary', plan: NO_PLAN, status: 'active', duration: NO_DURATION, count: 1},
+    ]);
     expect(mine.dietitians).toEqual([{id: DT1, name: 'Asha Rao', status: 'active'}]);
     expect((await nativeDietitianClientReport(db, DT1, q({from: '2026-10-01', to: '2026-10-31'}))).totalClients).toBe(1);
     await expect(nativeDietitianClientReport(db, DT2, q())).rejects.toMatchObject({status: 403});
@@ -131,6 +149,16 @@ describe('report pivot', () => {
     expect(dtPlan.sections[0].lines.map(l => `${l.kind}:${l.label}`)).toEqual(['row:Asha', 'sub:Thyroid', 'sub:Weight Loss', `sub:${NO_PLAN}`, 'total:Active DT Total']);
     const byPlan = buildPivot(rows, dts, {...base, view: 'plan'});
     expect(byPlan.sections[0].lines.map(l => [l.label, l.total])).toEqual([['Thyroid', 3], ['Weight Loss', 7], [NO_PLAN, 1]]);
+  });
+
+  it('shows primary, secondary or both kinds of dietitian assignment', () => {
+    const withSecondary = [...rows, {dt: DT2, role: 'secondary' as const, plan: 'Thyroid', status: 'active', duration: '10 Days', count: 2}];
+    expect(buildPivot(withSecondary, dts, base).grand.total).toBe(11); // primary is the default
+    expect(buildPivot(withSecondary, dts, {...base, assignment: 'primary'}).grand.total).toBe(11);
+    expect(buildPivot(withSecondary, dts, {...base, assignment: 'secondary'}).grand.total).toBe(2);
+    const both = buildPivot(withSecondary, dts, {...base, assignment: 'both'});
+    expect(both.grand.total).toBe(13);
+    expect(both.sections[1].lines[0]).toMatchObject({label: 'Bina', total: 6});
   });
 
   it('exports the same numbers as a matrix and safe CSV', () => {

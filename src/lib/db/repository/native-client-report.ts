@@ -1,4 +1,4 @@
-import type {MongoDatabase,DocumentData} from '@/lib/db/mongo-types';
+import {Filter,type MongoDatabase,type DocumentData} from '@/lib/db/mongo-types';
 import {NativeDirectoryError} from './native-client-directory';
 
 // Admin "Client Status Report": how many clients each dietitian has, split by client status,
@@ -6,7 +6,8 @@ import {NativeDirectoryError} from './native-client-directory';
 export const NO_PLAN='No Plan Purchased, Only Registered.';
 export const NO_DURATION='No plan';
 export type ReportBasis='joined'|'plan';
-export interface ClientReportRow{dt:string;plan:string;status:string;duration:string;count:number}
+/** role: whether the client is counted under this dietitian as their primary or a secondary dietitian. */
+export interface ClientReportRow{dt:string;role:'primary'|'secondary';plan:string;status:string;duration:string;count:number}
 export interface ClientReportDietitian{id:string;name:string;status:'active'|'inactive'}
 
 const DAY=/^\d{4}-\d{2}-\d{2}$/;
@@ -52,13 +53,14 @@ async function requireAdmin(db:MongoDatabase,actorId:string){
  if(!actor.exists||actor.get('role')!=='admin'||actor.get('status')!=='active')throw new NativeDirectoryError('Admin access required',403);
 }
 
-const CLIENT_FIELDS=['assignedDietitian','clientStatus','createdAt'] as const;
+const CLIENT_FIELDS=['assignedDietitian','assignedDietitians','clientStatus','createdAt'] as const;
 const PAYMENT_FIELDS=['client','planName','durationLabel','durationDays','status','paymentStatus','paidAt','createdAt'] as const;
 type Doc={id:string;data():DocumentData|undefined};
 
-/** Shared counting rule for every report: each client once, under their primary dietitian
- * and their latest purchased plan (or their latest pending plan link when nothing is purchased yet). */
-function countClients(clientDocs:Doc[],paymentDocs:Doc[],params:URLSearchParams){
+/** Shared counting rule for every report: each client once under their primary dietitian, and once under
+ * each secondary dietitian (marked as secondary), with their latest purchased plan (or their latest pending
+ * plan link when nothing is purchased yet). onlyDt limits the rows to one dietitian. */
+function countClients(clientDocs:Doc[],paymentDocs:Doc[],params:URLSearchParams,onlyDt?:string){
  const basis:ReportBasis=params.get('basis')==='plan'?'plan':'joined';
  const {start,end}=istRange(params.get('from'),params.get('to'));
  // Latest purchased plan per client, and latest still-open plan link as a fallback.
@@ -80,15 +82,20 @@ function countClients(clientDocs:Doc[],paymentDocs:Doc[],params:URLSearchParams)
   if((start||end)&&!when)continue;
   if(start&&when!<start)continue;
   if(end&&when!>end)continue;
-  const item={
-   dt:String(row.assignedDietitian||''),
+  const base={
    plan:plan?String(plan.row.planName).replace(/\s+/g,' ').trim():NO_PLAN,
    status:clientStatusOf(row),
    duration:plan?durationLabelOf(plan.row.durationLabel,plan.row.durationDays):NO_DURATION,
   };
-  const key=`${item.dt}\u0000${item.plan}\u0000${item.status}\u0000${item.duration}`;
-  const hit=counts.get(key);
-  if(hit)hit.count++;else counts.set(key,{...item,count:1});
+  const primary=String(row.assignedDietitian||'');
+  const secondary=[...new Set((Array.isArray(row.assignedDietitians)?row.assignedDietitians:[]).map(String))].filter(id=>id&&id!==primary);
+  const places:Array<{dt:string;role:'primary'|'secondary'}>=[{dt:primary,role:'primary'},...secondary.map(dt=>({dt,role:'secondary' as const}))];
+  for(const place of places){
+   if(onlyDt&&place.dt!==onlyDt)continue;
+   const key=`${place.dt}\u0000${place.role}\u0000${base.plan}\u0000${base.status}\u0000${base.duration}`;
+   const hit=counts.get(key);
+   if(hit)hit.count++;else counts.set(key,{...place,...base,count:1});
+  }
   total++;
  }
  return {generatedAt:new Date().toISOString(),basis,from:params.get('from')||null,to:params.get('to')||null,totalClients:total,rows:[...counts.values()]};
@@ -108,18 +115,18 @@ export async function nativeClientReport(db:MongoDatabase,actorId:string,params:
  return {generatedAt:out.generatedAt,basis:out.basis,from:out.from,to:out.to,totalClients:out.totalClients,dietitians,rows:out.rows};
 }
 
-/** Dietitian: the same report, limited to the clients where they are the primary dietitian. */
+/** Dietitian: the same report, limited to the clients where they are the primary or a secondary dietitian. */
 export async function nativeDietitianClientReport(db:MongoDatabase,actorId:string,params:URLSearchParams){
  const actor=await db.collection('users').doc(actorId).get();
  if(!actor.exists||actor.get('role')!=='dietitian'||actor.get('status')!=='active')throw new NativeDirectoryError('Dietitian access required',403);
  istRange(params.get('from'),params.get('to'));
- const clientRows=await db.collection('users').where('role','==','client').where('assignedDietitian','==',actorId).select(...CLIENT_FIELDS).get();
+ const clientRows=await db.collection('users').where('role','==','client').where(Filter.or(Filter.where('assignedDietitian','==',actorId),Filter.where('assignedDietitians','array-contains',actorId))).select(...CLIENT_FIELDS).get();
  const ids=clientRows.docs.map(doc=>doc.id),paymentDocs:Doc[]=[];
  for(let i=0;i<ids.length;i+=200){
   const rows=await db.collection('unifiedpayments').where('client','in',ids.slice(i,i+200)).select(...PAYMENT_FIELDS).get();
   paymentDocs.push(...rows.docs);
  }
  const me:ClientReportDietitian={id:actorId,name:fullName(actor.data())||String(actor.get('email')||'You'),status:'active'};
- const out=countClients(clientRows.docs,paymentDocs,params);
+ const out=countClients(clientRows.docs,paymentDocs,params,actorId);
  return {generatedAt:out.generatedAt,basis:out.basis,from:out.from,to:out.to,totalClients:out.totalClients,dietitians:[me],rows:out.rows};
 }

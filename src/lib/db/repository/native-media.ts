@@ -21,7 +21,7 @@ export async function nativeMediaParentAccess(db:MongoDatabase,collection:string
  if(actor?.role==='admin')return true;
  if(collection==='blogs'||collection==='transformations')return data.isActive===true;
  if(collection==='recipes')return data.isActive===true&&(data.isPublic===true||!!actor);
- if(collection==='messages')return !!actor&&(data.sender===actor.id||data.receiver===actor.id);
+ if(collection==='messages')return !!actor&&(data.sender===actor.id||data.receiver===actor.id||await teamMessageAccess(db,actor,data));
  if(collection==='users'){
   if(referencePath?.length===1&&['avatar','profileImage'].includes(String(referencePath[0])))return !!actor;
   return clientAccess(db,actor,data._id);
@@ -35,13 +35,31 @@ export async function nativeMediaParentAccess(db:MongoDatabase,collection:string
  if(collection==='unifiedpayments'||collection==='otherplatformpayments')return clientAccess(db,actor,data.client||data.clientId||data.userId);
  return false;
 }
+/** A dietitian / health counselor on a client's team may see that client's chats with others of the same role
+ * (an earlier or secondary dietitian), including their attachments. */
+async function teamMessageAccess(db:MongoDatabase,actor:MediaActor,message:DocumentData){
+ if(!['dietitian','health_counselor'].includes(actor.role))return false;
+ const ids=[message.sender,message.receiver];
+ if(!ids.every(id=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id)))return false;
+ const people=await db.getAll(...ids.map(id=>db.collection('users').doc(id)),{fieldMask:['role','assignedDietitian','assignedDietitians','assignedHealthCounselor','assignedHealthCounselors']});
+ const client=people.find(p=>p.exists&&p.get('role')==='client'),staff=people.find(p=>p!==client&&p.exists);
+ if(!client||!staff||staff.get('role')!==actor.role)return false;
+ const [single,many]=actor.role==='health_counselor'?['assignedHealthCounselor','assignedHealthCounselors']:['assignedDietitian','assignedDietitians'];
+ return client.get(single)===actor.id||(client.get(many)||[]).includes(actor.id);
+}
 async function messageMediaAccess(db:MongoDatabase,actor:MediaActor|null,field:'fileId'|'urlHash',value:string){
  if(!actor)return false;
- const query=db.collection('_nativeMessageMedia').where(field,'==',value).where('participants','array-contains',actor.id);
+ if(await messageMediaGrant(db,actor,field,value,true))return true;
+ return ['dietitian','health_counselor'].includes(actor.role)&&messageMediaGrant(db,actor,field,value,false);
+}
+async function messageMediaGrant(db:MongoDatabase,actor:MediaActor,field:'fileId'|'urlHash',value:string,ownOnly:boolean){
+ let query=db.collection('_nativeMessageMedia').where(field,'==',value);
+ if(ownOnly)query=query.where('participants','array-contains',actor.id);
  let cursor:MongoTypes.QueryDocumentSnapshot|undefined;
  for(;;){const rows=await(cursor?query.startAfter(cursor):query).limit(50).get();
   for(const grant of rows.docs){const id=grant.get('messageId');if(typeof id!=='string'||!/^[a-f0-9]{24}$/.test(id))continue;
-   const message=await db.collection('messages').doc(id).get();if(!message.exists||message.get('deletedAt')||![message.get('sender'),message.get('receiver')].includes(actor.id))continue;
+   const message=await db.collection('messages').doc(id).get();if(!message.exists||message.get('deletedAt'))continue;
+   if(![message.get('sender'),message.get('receiver')].includes(actor.id)&&(ownOnly||!await teamMessageAccess(db,actor,message.data()!)))continue;
    const body=await hydrateNativeDocument(message.data()!);
    if((body.attachments||[]).some((attachment:DocumentData)=>field==='fileId'?(attachment.fileId===value&&attachment.url==='/api/files/'+value):attachment.url===grant.get('url')))return true;
   }

@@ -2409,7 +2409,7 @@ function MessagesContent() {
                             )}
 
                             {/* ── Reply arrow button (always visible) ── */}
-                            <button
+                            {!(message as any).byColleague && <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setReplyingToMessage(message);
@@ -2419,7 +2419,7 @@ function MessagesContent() {
                               aria-label="Reply to message"
                             >
                               <CornerDownRight className="w-4 h-4" />
-                            </button>
+                            </button>}
 
                             <div className="max-w-xs lg:max-w-md">
                               {/* Sender name for received messages */}
@@ -2427,6 +2427,11 @@ function MessagesContent() {
                                 <p className="text-xs text-gray-500 mb-1 ml-1">
                                   {message.sender?.firstName}{" "}
                                   {message.sender?.lastName}
+                                  {(message as any).byColleague && (
+                                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                      {(message.sender as any)?.role === "health_counselor" ? "Earlier HC" : "Earlier dietitian"}
+                                    </span>
+                                  )}
                                 </p>
                               )}
                               <div
