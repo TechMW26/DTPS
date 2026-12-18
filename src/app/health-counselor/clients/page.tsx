@@ -34,7 +34,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ExternalLink, RefreshCw, Search, Users, Plus, UserPlus, XCircle } from 'lucide-react';
+import { ExternalLink, HeartHandshake, RefreshCw, Search, Users, Plus, UserPlus, XCircle } from 'lucide-react';
+import { AssignRmDialog } from '@/components/rm/AssignRmDialog';
 import { validateEmail } from '@/lib/validations/auth';
 import { validatePhoneNumber } from '@/lib/validations/contact';
 import { COUNTRY_CODE_OPTIONS } from '@/lib/constants/countries';
@@ -184,6 +185,8 @@ export default function HealthCounselorClientsPage() {
   const [assigning, setAssigning] = useState(false);
   const [assignMode, setAssignMode] = useState<'add' | 'replace'>('add');
   const [primaryDietitianOnly, setPrimaryDietitianOnly] = useState(true);
+  // Client whose Relationship Manager (RM) is being picked.
+  const [rmClient, setRmClient] = useState<Client | null>(null);
   const [assignmentMessage, setAssignmentMessage] = useState('');
 
   // Primary/Secondary dietitian selection state (like admin)
@@ -632,6 +635,7 @@ export default function HealthCounselorClientsPage() {
                         <TableHead className="font-semibold text-xs whitespace-nowrap px-3">End</TableHead>
                         <TableHead className="font-semibold text-xs whitespace-nowrap px-3">Last Diet</TableHead>
                         <TableHead className="font-semibold text-xs whitespace-nowrap px-3">Joined</TableHead>
+                        <TableHead className="font-semibold text-xs whitespace-nowrap px-3">RM</TableHead>
                         {canAssign && (
                           <TableHead className="font-semibold text-xs whitespace-nowrap px-3">Actions</TableHead>
                         )}
@@ -640,7 +644,7 @@ export default function HealthCounselorClientsPage() {
                     <TableBody>
                       {clients.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={canAssign ? 15 : 14} className="text-center py-12 text-gray-500">
+                          <TableCell colSpan={canAssign ? 16 : 15} className="text-center py-12 text-gray-500">
                             No clients found
                           </TableCell>
                         </TableRow>
@@ -820,6 +824,12 @@ export default function HealthCounselorClientsPage() {
                             <TableCell className="px-3 text-sm whitespace-nowrap">{client.programEnd ? formatDate(client.programEnd) : '-'}</TableCell>
                             <TableCell className="px-3 text-sm whitespace-nowrap">{client.lastDiet || '-'}</TableCell>
                             <TableCell className="px-3 text-sm whitespace-nowrap">{formatDate(client.createdAt)}</TableCell>
+                            <TableCell className="px-3">
+                              <Button variant="outline" size="sm" className="text-xs" onClick={() => setRmClient(client)}>
+                                <HeartHandshake className="h-3 w-3 mr-1" />
+                                RM
+                              </Button>
+                            </TableCell>
                             {canAssign && (
                               <TableCell className="px-3">
                                 <Button
@@ -1089,7 +1099,6 @@ export default function HealthCounselorClientsPage() {
                         <label className="text-sm font-medium flex items-center gap-2">
                           <span className="px-2 py-0.5 text-xs font-bold rounded bg-gray-400 text-white">SECONDARY</span>
                           Select Secondary Dietitians
-                          <span className="text-gray-400 font-normal">(saved to assignedDietitians array)</span>
                         </label>
                         <div className="relative mb-2">
                           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -1280,6 +1289,14 @@ export default function HealthCounselorClientsPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+      {rmClient && (
+        <AssignRmDialog
+          clientId={rmClient._id}
+          clientName={`${rmClient.firstName || ''} ${rmClient.lastName || ''}`.trim() || 'this client'}
+          open={Boolean(rmClient)}
+          onOpenChange={(next) => { if (!next) setRmClient(null); }}
+        />
       )}
     </DashboardLayout>
   );

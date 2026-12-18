@@ -5,6 +5,8 @@ export enum UserRole {
   ADMIN = 'admin',
   DIETITIAN = 'dietitian',
   HEALTH_COUNSELOR = 'health_counselor',
+  /** Relationship Manager: view-only access to the journey of the clients assigned to them. */
+  RM = 'rm',
   CLIENT = 'client'
 }
 

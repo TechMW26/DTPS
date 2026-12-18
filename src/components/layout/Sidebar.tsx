@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import {
   Heart,
   BarChart3,
+  HeartHandshake,
   Users,
   Calendar,
   MessageCircle,
@@ -186,6 +187,16 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
             description: 'Account settings'
           },
         ];
+      case UserRole.RM:
+        // Relationship Managers: view-only journey of their assigned clients
+        return [
+          {
+            href: '/rm/clients',
+            label: 'My Clients',
+            icon: HeartHandshake,
+            description: 'Journey of the clients assigned to you'
+          },
+        ];
       case UserRole.CLIENT:
         return [
           {
@@ -324,10 +335,22 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
             description: 'Detailed revenue analytics'
           },
           {
+            href: '/admin/reports/dashboard',
+            label: 'Reports Dashboard',
+            icon: BarChart3,
+            description: 'Client numbers, plan expiry, renewals and detailed reports'
+          },
+          {
             href: '/admin/reports',
             label: 'Reports',
             icon: FileSpreadsheet,
             description: 'Client status reports and Excel export'
+          },
+          {
+            href: '/rm/clients',
+            label: 'RM Panel',
+            icon: HeartHandshake,
+            description: 'Clients with an RM and their full journey'
           },
           {
             href: '/admin/chats',
@@ -497,7 +520,9 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
     ? '/dashboard/admin'
     : session?.user?.role === UserRole.CLIENT
       ? '/client-dashboard'
-      : '/dashboard/dietitian';
+      : session?.user?.role === UserRole.RM
+        ? '/rm/clients'
+        : '/dashboard/dietitian';
 
   return (
     <div className={cn(

@@ -237,7 +237,9 @@ export function PushNotificationProvider({
         }
 
         if (normalizedType === 'payment' || normalizedType === 'payment_link' || normalizedType === 'payment_link_created') {
-            return userRole === 'client' ? '/user/payments' : '/billing';
+            const paymentLinkId = String(data.paymentLinkId || '').trim();
+            if (userRole === 'client') return /^[a-f0-9]{24}$/i.test(paymentLinkId) ? `/user/payments?link=${paymentLinkId}` : '/user/payments';
+            return '/billing';
         }
 
         // Handle client data update notifications (basic_details, medical, lifestyle, recall, measurements, weight)

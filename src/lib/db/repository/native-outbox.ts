@@ -31,7 +31,7 @@ export async function expandNativePaymentLinkOutbox(db:MongoDatabase,id:string){
   if(!link.get('showToClient')||['paid','cancelled','expired'].includes(link.get('status'))){tx.update(ref,{status:'skipped',completedAt:new Date()});return true;}
   const clientId=job.get('clientId'),now=new Date(),notificationId=hash('payment-link-created\0'+paymentLinkId).slice(0,24);
   const pushRef=db.collection('_nativeOutbox').doc('payment-link-push-'+paymentLinkId),push=await tx.get(pushRef);
-  tx.set(db.collection('notifications').doc(notificationId),{_id:notificationId,userId:clientId,title:'New payment request',message:`A payment has been requested for ${link.get('planName')||'your plan'}.`,type:'payment',actionUrl:'/user/payments',data:{type:'payment_link_created',paymentLinkId},read:false,createdAt:now,updatedAt:now});
+  tx.set(db.collection('notifications').doc(notificationId),{_id:notificationId,userId:clientId,title:'New payment request',message:`A payment has been requested for ${link.get('planName')||'your plan'}.`,type:'payment',actionUrl:'/user/payments?link='+paymentLinkId,data:{type:'payment_link_created',paymentLinkId},read:false,createdAt:now,updatedAt:now});
   tx.set(db.collection('_nativeRealtimeEvents').doc(hash('payment-link-created\0'+paymentLinkId)),{targets:[`user:${clientId}`],event:'payment_link_updated',data:{paymentLinkId},createdAt:now,expiresAt:new Date(now.getTime()+300000)});
   if(!push.exists)tx.create(pushRef,{type:'payment-link-push',paymentLinkId,clientId,status:'pending',createdAt:now});
   tx.update(ref,{status:'completed',completedAt:now});return true;

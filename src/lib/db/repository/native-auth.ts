@@ -10,7 +10,7 @@ function identity(doc:DocumentSnapshot):DocumentData {
   return {...Object.fromEntries(fields.filter(k=>data[k]!==undefined).map(k=>[k,data[k]])),_id:doc.id,fullName:`${data.firstName||''} ${data.lastName||''}`.trim()};
 }
 function allowed(role:string,context:LoginContext) {
-  return (!context || (context==='client')===(role==='client')) && ['admin','dietitian','health_counselor','client'].includes(role);
+  return (!context || (context==='client')===(role==='client')) && ['admin','dietitian','health_counselor','rm','client'].includes(role);
 }
 function validId(id:string){if(!id||id.includes('/'))throw new Error('Invalid account ID');}
 async function matches(password:string,stored:unknown) {

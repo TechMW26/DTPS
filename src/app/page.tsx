@@ -19,6 +19,8 @@ export default async function Home() {
       redirect('/dashboard/dietitian');
     case 'health_counselor':
       redirect('/health-counselor/clients');
+    case 'rm':
+      redirect('/rm/clients');
     case 'client':
       redirect('/user');
     default:
