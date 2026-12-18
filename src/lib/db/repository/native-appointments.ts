@@ -4,10 +4,12 @@ import {z} from 'zod';
 import {AppointmentType} from '@/types';
 import {nativeDates} from './native-plan-editor';
 export class NativeAppointmentError extends Error{constructor(message:string,public status:number){super(message);}}
-const schema=z.object({dietitianId:z.string().regex(/^[a-f0-9]{24}$/),scheduledAt:z.string().datetime({offset:true}),duration:z.coerce.number().int().min(15).max(180).default(30),type:z.nativeEnum(AppointmentType).default(AppointmentType.VIDEO_CONSULTATION),notes:z.string().max(2000).default('')});
+// The client booking screen offers video / audio / in-person; map those to stored appointment types.
+const CLIENT_TYPES:Record<string,string>={video:AppointmentType.VIDEO_CONSULTATION,audio:AppointmentType.CONSULTATION,phone:AppointmentType.CONSULTATION,'in-person':AppointmentType.CONSULTATION};
+const schema=z.object({dietitianId:z.string().regex(/^[a-f0-9]{24}$/),scheduledAt:z.string().datetime({offset:true}),duration:z.coerce.number().int().min(15).max(180).default(30),type:z.preprocess(v=>typeof v==='string'&&CLIENT_TYPES[v]?CLIENT_TYPES[v]:v,z.nativeEnum(AppointmentType)).default(AppointmentType.VIDEO_CONSULTATION),notes:z.string().max(2000).default('')});
 export function nativeAppointmentView(id:string,raw:DocumentData,staff:DocumentData|null){
  const data=nativeDates(raw),end=new Date(data.scheduledAt).getTime()+Number(data.duration||30)*60000;
- return {id,dietitianId:data.dietitian,dietitianName:staff?`${staff.firstName||''} ${staff.lastName||''}`.trim():'Unknown Dietitian',dietitianImage:staff?.avatar,date:data.scheduledAt,time:new Date(data.scheduledAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}),duration:data.duration||30,type:data.type==='video_consultation'?'video':data.type==='consultation'?'audio':data.type,status:['cancelled','rescheduled','completed'].includes(data.status)?data.status:end<Date.now()?'completed':'upcoming',notes:data.notes,meetingLink:data.meetingLink,zoomMeetingId:data.zoomMeetingId,zoomJoinUrl:data.zoomJoinUrl,lifecycleHistory:data.lifecycleHistory||[],cancelledBy:data.cancelledBy,rescheduledBy:data.rescheduledBy};
+ return {id,dietitianId:data.dietitian,dietitianName:staff?`${staff.firstName||''} ${staff.lastName||''}`.trim():'Unknown Dietitian',dietitianImage:staff?.avatar,date:data.scheduledAt,time:new Date(data.scheduledAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kolkata'}),duration:data.duration||30,type:data.modeName==='In-person'?'in-person':data.type==='video_consultation'?'video':data.type==='consultation'?'audio':data.type,status:['cancelled','rescheduled','completed'].includes(data.status)?data.status:end<Date.now()?'completed':'upcoming',notes:data.notes,meetingLink:data.meetingLink,zoomMeetingId:data.zoomMeetingId,zoomJoinUrl:data.zoomJoinUrl,lifecycleHistory:data.lifecycleHistory||[],cancelledBy:data.cancelledBy,rescheduledBy:data.rescheduledBy};
 }
 export async function nativeClientAppointments(db:MongoDatabase,userId:string,status:string|null,page:number,limit:number){
  let query=db.collection('appointments').where('client','==',userId);if(status)query=query.where('status','==',status);
@@ -18,7 +20,7 @@ export async function nativeClientAppointments(db:MongoDatabase,userId:string,st
 }
 export async function bookNativeClientAppointment(db:MongoDatabase,userId:string,input:unknown,key?:string|null){
  const parsed=schema.safeParse(input);if(!parsed.success)throw new NativeAppointmentError('Invalid appointment details',400);
- const data=parsed.data,date=new Date(data.scheduledAt);if(date.getTime()<=Date.now())throw new NativeAppointmentError('Please select a valid future appointment time',400);
+ const data=parsed.data,date=new Date(data.scheduledAt),inPerson=(input as any)?.type==='in-person';if(date.getTime()<=Date.now())throw new NativeAppointmentError('Please select a valid future appointment time',400);
  const operation=key&&/^[a-zA-Z0-9._:-]{8,128}$/.test(key)?key:randomBytes(16).toString('hex');
  const id=createHash('sha256').update(userId+'\0'+operation).digest('hex').slice(0,24),hash=createHash('sha256').update(JSON.stringify(data)).digest('hex');
  return db.runTransaction(async tx=>{
@@ -31,7 +33,7 @@ export async function bookNativeClientAppointment(db:MongoDatabase,userId:string
   // Reading the matching range inside the transaction also detects concurrent insertions.
   const candidates=await tx.get(db.collection('appointments').where('dietitian','==',data.dietitianId).where('status','in',['scheduled','confirmed','rescheduled','in-progress']).where('scheduledAt','>=',new Date(date.getTime()-180*60000)).where('scheduledAt','<',new Date(date.getTime()+data.duration*60000)));
   if(candidates.docs.some(row=>nativeDates(row.data()).scheduledAt.getTime()+Number(row.get('duration')||30)*60000>date.getTime()))throw new NativeAppointmentError('This time slot is no longer available',409);
-  const now=new Date(),record={_id:id,client:userId,dietitian:data.dietitianId,scheduledAt:date,duration:data.duration,type:data.type,notes:data.notes,status:'scheduled',createdBy:userId,createdAt:now,updatedAt:now,_nativeOperationHash:hash,lifecycleHistory:[{action:'created',performedBy:userId,performedByRole:'client',performedByName:`${client.get('firstName')||''} ${client.get('lastName')||''}`.trim()||'Client',timestamp:now}]};
+  const now=new Date(),record={_id:id,client:userId,dietitian:data.dietitianId,scheduledAt:date,duration:data.duration,type:data.type,notes:data.notes,status:'scheduled',...(inPerson?{modeName:'In-person'}:{}),createdBy:userId,createdAt:now,updatedAt:now,_nativeOperationHash:hash,lifecycleHistory:[{action:'created',performedBy:userId,performedByRole:'client',performedByName:`${client.get('firstName')||''} ${client.get('lastName')||''}`.trim()||'Client',timestamp:now}]};
   tx.create(ref,record);return {created:true,appointment:nativeAppointmentView(id,record,staff.data()!)};
  });
 }
