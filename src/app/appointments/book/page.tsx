@@ -400,7 +400,15 @@ function DesktopBookAppointmentPage() {
 // Main export with role-based routing
 export default function BookAppointmentPage() {
   const { data: session } = useSession();
-  const isClient = session?.user?.role === 'client';
+  const router = useRouter();
+  const role = session?.user?.role;
+  const isClient = role === 'client';
+  // Staff (dietitian, health counselor, admin) book from the staff booking flow, not this client-style page.
+  const isStaff = !!role && !isClient;
+  useEffect(() => {
+    if (isStaff) router.replace('/appointments/unified-booking');
+  }, [isStaff, router]);
+  if (isStaff) return null;
 
   // Show mobile UI for clients
   if (isClient) {

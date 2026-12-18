@@ -434,7 +434,7 @@ function DesktopAppointmentsPage() {
                     You don't have any scheduled appointments.
                   </p>
                   <div className="flex justify-center mx-auto space-x-2">
-                    {session?.user?.role === 'dietitian' ? (
+                    {session?.user?.role && session.user.role !== 'client' ? (
                       <>
                         <Button asChild>
                           <Link href="/appointments/unified-booking">Book Appointment</Link>

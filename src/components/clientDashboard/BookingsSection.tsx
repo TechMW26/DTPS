@@ -208,7 +208,9 @@ export default function BookingsSection({ clientId, clientName, userRole = 'diet
     }
 
     // Get dietitian ID - use prop if provided, otherwise use session user id (for dietitians booking themselves)
-    const bookingDietitianId = dietitianId || (session?.user as any)?.id;
+    // Staff always book as themselves (the server only allows that); only an admin books for the given dietitian.
+    const selfId = (session?.user as any)?.id;
+    const bookingDietitianId = (session?.user as any)?.role === 'admin' ? (dietitianId || selfId) : (selfId || dietitianId);
     
     if (!bookingDietitianId) {
       toast.error('No dietitian assigned to this client');
@@ -218,6 +220,10 @@ export default function BookingsSection({ clientId, clientName, userRole = 'diet
     setIsBooking(true);
     try {
       const scheduledAt = new Date(`${bookingDate}T${bookingTime}`);
+      if (!Number.isFinite(scheduledAt.getTime())) {
+        toast.error('Please pick a valid date and time');
+        return;
+      }
       
       const response = await fetch('/api/appointments', {
         method: 'POST',
@@ -470,10 +476,9 @@ export default function BookingsSection({ clientId, clientName, userRole = 'diet
               <div className="space-y-2">
                 <Label>Time</Label>
                 <Input
-                  type="text"
+                  type="time"
                   value={bookingTime}
                   onChange={(e) => setBookingTime(e.target.value)}
-                  placeholder="e.g., 10:00 AM"
                 />
               </div>
             </div>
