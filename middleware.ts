@@ -129,6 +129,18 @@ export default withAuth(
       }
     }
 
+    // Relationship Manager (RM): only the RM panel. Everything else sends them back to it.
+    const isRmPath = pathname === '/rm' || pathname.startsWith('/rm/');
+    if (isRmPath && userRole !== 'rm' && !userRole?.includes('admin')) {
+      return NextResponse.redirect(new URL('/', req.url));
+    }
+    if (userRole === 'rm' && !isRmPath && !pathname.startsWith('/api/') && (
+      pathname.startsWith('/admin') || pathname.startsWith('/dashboard') || pathname.startsWith('/health-counselor') ||
+      pathname.startsWith('/dietician') || pathname.startsWith('/client-dashboard') || isClientUserPath(pathname)
+    )) {
+      return NextResponse.redirect(new URL('/rm/clients', req.url));
+    }
+
     // Check if user is trying to access a role-specific route
     // Admin routes - allow anyone with admin in their role
     if (pathname.startsWith('/admin') || pathname.startsWith('/dashboard/admin')) {

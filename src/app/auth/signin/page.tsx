@@ -53,6 +53,8 @@ function SignInForm() {
             redirectUrl = '/dashboard/dietitian';
           } else if (session.user.role === 'health_counselor') {
             redirectUrl = '/health-counselor/clients';
+          } else if (session.user.role === 'rm') {
+            redirectUrl = '/rm/clients';
           } else if (session.user.role === 'admin') {
             redirectUrl = '/dashboard/admin';
           }

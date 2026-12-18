@@ -48,3 +48,15 @@ test('signed-out visitors to /users get the staff login, not the client login', 
  expect(authorized({token: null, req})).toBe(false); // NextAuth sends them to the staff sign-in
  expect(authorized({token: null, req: request('/user')})).toBe(true); // client app handles its own login
 });
+
+test('RM panel is only for RMs and admins, and RMs stay inside it', () => {
+ expect(go('/rm/clients', 'rm')).toBe('allowed');
+ expect(go('/rm/clients/abc', 'admin')).toBe('allowed');
+ expect(go('/rm/clients', 'health_counselor')).toBe('/');
+ expect(go('/rm/clients', 'client')).toBe('/');
+ expect(go('/admin/users', 'rm')).toBe('/rm/clients');
+ expect(go('/health-counselor/clients', 'rm')).toBe('/rm/clients');
+ expect(go('/dashboard/dietitian', 'rm')).toBe('/rm/clients');
+ expect(go('/user/plan', 'rm')).toBe('/rm/clients');
+ expect(go('/rmx', 'health_counselor')).toBe('allowed');
+});

@@ -28,7 +28,7 @@ export async function GET(request:NextRequest){
     const link=await db.collection('paymentlinks').doc(job.paymentLinkId).get();
     if(!link.exists||link.get('client')!==job.clientId)throw new Error('Payment link proof changed');
     if(!link.get('showToClient')||['paid','cancelled','expired'].includes(link.get('status')))return 'skipped';
-    const result=await sendNotificationToUser(job.clientId,{title:'New payment request',body:`A payment has been requested for ${link.get('planName')||'your plan'}.`,clickAction:'/user/payments',saveToDb:false,data:{type:'payment_link_created',paymentLinkId:job.paymentLinkId,tag:'payment-link-'+job.paymentLinkId}});
+    const result=await sendNotificationToUser(job.clientId,{title:'New payment request',body:`A payment has been requested for ${link.get('planName')||'your plan'}.`,clickAction:'/user/payments?link='+job.paymentLinkId,saveToDb:false,data:{type:'payment_link_created',paymentLinkId:job.paymentLinkId,tag:'payment-link-'+job.paymentLinkId}});
     if(result.successCount>0)return 'sent';
     if(result.errorCode==='NO_TOKEN'||result.errorCode==='CLIENT_ON_HOLD')return 'skipped';
     throw new Error('Push provider outcome not confirmed');

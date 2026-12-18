@@ -36,6 +36,14 @@ interface NotificationResponse {
   unreadCount: number;
 }
 
+/** Payment-request notifications open /user/payments (straight to the link when it is named). */
+function paymentTargetOf(notification: Notification): string | null {
+  const linkId = String(notification.data?.paymentLinkId || '');
+  const isPaymentRequest = notification.data?.type === 'payment_link_created' || String(notification.actionUrl || '').startsWith('/user/payments');
+  if (!isPaymentRequest) return null;
+  return /^[a-f0-9]{24}$/i.test(linkId) ? `/user/payments?link=${linkId}` : '/user/payments';
+}
+
 export default function NotificationsPage() {
     const router = useRouter();
   const { data: session, status } = useSession();
@@ -315,10 +323,12 @@ export default function NotificationsPage() {
                 <div 
                   className="p-4 flex gap-3"
                   onClick={() => {
-                    // Only mark as read when clicking, don't navigate anywhere
                     if (!notification.read) {
                       markAsRead([notification._id]);
                     }
+                    // A payment request opens the payment page; other notifications stay here.
+                    const paymentPage = paymentTargetOf(notification);
+                    if (paymentPage) router.push(paymentPage);
                   }}
                 >
                   {/* Icon */}

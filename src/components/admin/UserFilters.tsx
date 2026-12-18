@@ -28,7 +28,7 @@ interface Props {
   total: number;
   failed?: boolean;
 }
-const roles = [['all', 'All roles'], ['admin', 'Admins'], ['dietitian', 'Dietitians'], ['health_counselor', 'Health counselors'], ['client', 'Clients']];
+const roles = [['all', 'All roles'], ['admin', 'Admins'], ['dietitian', 'Dietitians'], ['health_counselor', 'Health counselors'], ['rm', 'Relationship managers'], ['client', 'Clients']];
 const statuses = [['all', 'All statuses'], ['lead', 'Lead'], ['active', 'Active'], ['inactive', 'Inactive'], ['hold', 'On hold'], ['suspended', 'Suspended']];
 const staffOptions = (staff: StaffOption[]) => [...staff].sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`)).map(person => [person._id, `${person.firstName} ${person.lastName}`.trim()]);
 const readableDate = (date: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));

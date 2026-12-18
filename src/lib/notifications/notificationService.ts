@@ -237,7 +237,7 @@ export async function sendPaymentLinkCreatedNotification(
       paymentLinkId: paymentDetails.paymentLinkId,
       amount: paymentDetails.amount.toString(),
     },
-    clickAction: '/user/payments',
+    clickAction: `/user/payments?link=${paymentDetails.paymentLinkId}`,
   });
 }
 

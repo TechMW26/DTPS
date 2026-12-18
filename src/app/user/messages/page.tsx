@@ -1,6 +1,7 @@
 "use client";
 import { startRealtimeFallbackPolling } from "@/lib/browser/foreground-polling";
 import { socketClient } from "@/lib/realtime/socket-client";
+import { LinkifiedText } from "@/components/chat/LinkifiedText";
 
 import { useConversationRequests } from "@/hooks/useConversationRequests";
 
@@ -2401,14 +2402,14 @@ export default function UserMessagesPage() {
                             default:
                               return (
                                 <p className="text-[14px] leading-relaxed whitespace-pre-wrap wrap-break-word">
-                                  {message.content}
+                                  <LinkifiedText text={message.content} />
                                 </p>
                               );
                           }
                         }
                         return (
                           <p className="text-[14px] leading-relaxed whitespace-pre-wrap wrap-break-word">
-                            {message.content}
+                            <LinkifiedText text={message.content} />
                           </p>
                         );
                       };

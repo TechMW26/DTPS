@@ -694,6 +694,7 @@ export default function AdminUsersPage() {
                         'admin': 'Admin',
                         'dietitian': 'Dietitian',
                         'health_counselor': 'Health Counselor',
+                        'rm': 'Relationship Manager',
                         'client': 'Client'
                       };
 
@@ -1042,6 +1043,7 @@ export default function AdminUsersPage() {
                         <SelectItem value={UserRole.ADMIN}>Admin</SelectItem>
                         <SelectItem value={UserRole.DIETITIAN}>Dietitian</SelectItem>
                         <SelectItem value={UserRole.HEALTH_COUNSELOR}>Health Counselor</SelectItem>
+                        <SelectItem value={UserRole.RM}>Relationship Manager (RM)</SelectItem>
                         <SelectItem value={UserRole.CLIENT}>Client</SelectItem>
                       </SelectContent>
                     </Select>

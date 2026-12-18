@@ -25,6 +25,8 @@ export function formatUserId(id: string, role?: string): string {
       return `A-${shortId}`;
     case 'health_counselor':
       return `HC-${shortId}`;
+    case 'rm':
+      return `RM-${shortId}`;
     default:
       return `U-${shortId}`;
   }
