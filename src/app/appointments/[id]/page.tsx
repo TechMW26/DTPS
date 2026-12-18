@@ -217,7 +217,7 @@ function DesktopAppointmentDetailPage() {
     const timeString = appointmentDate.toTimeString().slice(0, 5); // HH:MM format
 
     setEditData({
-      scheduledAt: appointmentDate.toISOString().split('T')[0], // YYYY-MM-DD format
+      scheduledAt: format(appointmentDate, 'yyyy-MM-dd'), // local calendar day
       time: timeString,
       duration: appointment.duration,
       type: appointment.type,

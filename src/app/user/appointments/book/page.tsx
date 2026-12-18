@@ -186,7 +186,7 @@ export default function BookAppointmentPage() {
     try {
       setRefreshing(true);
       // Fetch available slots from API (checks against existing appointments)
-      const dateStr = selectedDate.toISOString().split('T')[0]; // YYYY-MM-DD
+      const dateStr = format(selectedDate, 'yyyy-MM-dd'); // local calendar day (toISOString shifted IST dates to the previous day)
       const response = await fetch(
         `/api/appointments/available-slots?providerId=${dietitian._id}&date=${dateStr}&duration=30`
       );
