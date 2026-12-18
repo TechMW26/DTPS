@@ -889,6 +889,9 @@ export default function PlanningSection({
             "Draft could not be saved.",
           );
           console.error("Draft update failed:", res.status, errorMessage);
+          // The server answered and the draft ID is known, so nothing is left
+          // in an unknown state. Publishing can still update this draft.
+          draftSyncUnconfirmedRef.current = false;
           setDraftSaveStatus("error");
           setDraftSaveMessage(errorMessage);
           draftSaveFailCountRef.current += 1;
@@ -933,6 +936,9 @@ export default function PlanningSection({
             "Draft could not be saved.",
           );
           console.error("Draft create failed:", res.status, errorMessage);
+          // A 4xx means the server refused it: no draft was created, so
+          // publishing may create the plan. Only an unclear 5xx stays blocked.
+          if (res.status < 500) draftSyncUnconfirmedRef.current = false;
           setDraftSaveStatus("error");
           setDraftSaveMessage(errorMessage);
           draftSaveFailCountRef.current += 1;
@@ -1766,8 +1772,15 @@ export default function PlanningSection({
       // result before choosing PUT vs POST, keeping one plan per editor.
       const pendingDraft = draftSaveCompletionRef.current;
       if (pendingDraft) await pendingDraft;
-      if (draftSyncUnconfirmedRef.current) {
-        toast.error("The draft has not finished saving. Retry Save before publishing.");
+      // Only block when a new draft may exist on the server without us knowing
+      // its ID (publishing then could create a second plan). With a known draft
+      // ID, publishing updates that same draft, so it is always safe.
+      const knownDraftId =
+        draftPlanIdRef.current ||
+        draftPlanId ||
+        (editingPlan?.status === "draft" ? editingPlan._id : null);
+      if (draftSyncUnconfirmedRef.current && !knownDraftId) {
+        toast.error("The draft has not finished saving. Click Save, wait for \"All changes saved\", then Publish.");
         return;
       }
 

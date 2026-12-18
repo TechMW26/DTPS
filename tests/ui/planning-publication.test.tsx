@@ -60,15 +60,68 @@ it('waits for the in-flight draft save, then publishes the latest edited meals',
   expect(resilientFetch).toHaveBeenCalledTimes(2);
 });
 
-it('stops publication if the pending draft save fails', async () => {
+it('still publishes an existing draft when its autosave failed (C-12088)', async () => {
   let resolveDraft!: (value: Response) => void;
-  (resilientFetch as jest.Mock).mockImplementationOnce(() => new Promise<Response>(resolve => { resolveDraft = resolve; }));
+  (resilientFetch as jest.Mock)
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { resolveDraft = resolve; }))
+    .mockResolvedValueOnce(ok({ success: true, mealPlan: { ...plan, status: 'active' } }));
   await openEditor();
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
   await act(async () => resolveDraft({ ok: false, status: 500 } as Response));
+  // The draft ID is known, so Publish updates that same draft instead of getting stuck.
+  await waitFor(() => expect(resilientFetch).toHaveBeenCalledTimes(2));
+  const [url, init] = (resilientFetch as jest.Mock).mock.calls[1];
+  expect(url).toBe('/api/client-meal-plans/draft-1');
+  expect(init.method).toBe('PUT');
+  expect(JSON.parse(init.body).status).toBe('active');
+  expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('has not finished saving'));
+});
+
+async function openNewPlanEditor() {
+  const published = { ...plan, status: 'active', purchaseId: 'purchase-1' };
+  const purchase = { _id: 'purchase-1', planName: 'Test purchase', durationDays: 90,
+    daysUsed: 10, remainingDays: 80, expectedStartDate: '2040-09-01', expectedEndDate: '2041-01-01' };
+  global.fetch = jest.fn(async (url: any) => ok(String(url).includes('/client-meal-plans?')
+    ? { success: true, mealPlans: [published] }
+    : { success: true, hasPaidPlan: true, remainingDays: 80, purchase, allPurchasesNeedingMealPlan: [purchase] }));
+  let goBack!: () => void;
+  render(<PlanningSection client={{ _id: 'client-1', firstName: 'Test', lastName: 'Client' } as any}
+    onRegisterReset={reset => { goBack = reset; }} />);
+  fireEvent.click(await screen.findByTitle('Edit'));
+  await screen.findByRole('button', { name: 'Update Plan' });
+  act(() => goBack());
+  fireEvent.click(await screen.findByRole('button', { name: 'Create New Plan' }));
+  fireEvent.change(await screen.findByPlaceholderText('e.g., Weight Loss Plan for January'), { target: { value: 'Next phase' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to Add Meals' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit breakfast' }));
+}
+
+it('publishes a new plan when the server refused its first draft (4xx)', async () => {
+  let resolveDraft!: (value: Response) => void;
+  (resilientFetch as jest.Mock)
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { resolveDraft = resolve; }))
+    .mockResolvedValueOnce(ok({ success: true, mealPlan: { _id: 'new-plan', status: 'active' } }));
+  await openNewPlanEditor();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  await act(async () => resolveDraft({ ok: false, status: 400 } as Response));
+  await waitFor(() => expect(resilientFetch).toHaveBeenCalledTimes(2));
+  const [url, init] = (resilientFetch as jest.Mock).mock.calls[1];
+  expect(url).toBe('/api/client-meal-plans');
+  expect(init.method).toBe('POST');
+  expect(JSON.parse(init.body).status).toBe('active');
+});
+
+it('still stops when a new draft may exist on the server but its ID is unknown (5xx)', async () => {
+  let resolveDraft!: (value: Response) => void;
+  (resilientFetch as jest.Mock).mockImplementationOnce(() => new Promise<Response>(resolve => { resolveDraft = resolve; }));
+  await openNewPlanEditor();
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  await act(async () => resolveDraft({ ok: false, status: 500 } as Response));
   expect(resilientFetch).toHaveBeenCalledTimes(1);
-  expect(toast.error).toHaveBeenCalledWith('The draft has not finished saving. Retry Save before publishing.');
+  expect(toast.error).toHaveBeenCalledWith('The draft has not finished saving. Click Save, wait for "All changes saved", then Publish.');
   expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
 });
 
