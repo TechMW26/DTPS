@@ -140,6 +140,7 @@ export function PushNotificationProvider({
             case 'payment_link_created':
                 return CreditCard;
             case 'task_assigned':
+            case 'task_reminder':
                 return CheckCircle2;
             case 'call':
                 return Phone;
@@ -232,8 +233,12 @@ export function PushNotificationProvider({
             if (clientId && userRole === 'health_counselor') return `/health-counselor/clients/${clientId}`;
         }
 
-        if (normalizedType === 'task_assigned') {
-            return userRole === 'client' ? '/user/tasks' : '/dashboard';
+        if (normalizedType === 'task_assigned' || normalizedType === 'task_reminder') {
+            if (userRole === 'client') return '/user/tasks';
+            const taskClientId = String(data.clientId || '').trim();
+            if (/^[a-f0-9]{24}$/i.test(taskClientId) && userRole === 'dietitian') return `/dietician/clients/${taskClientId}`;
+            if (/^[a-f0-9]{24}$/i.test(taskClientId) && userRole === 'health_counselor') return `/health-counselor/clients/${taskClientId}`;
+            return '/dashboard';
         }
 
         if (normalizedType === 'payment' || normalizedType === 'payment_link' || normalizedType === 'payment_link_created') {
