@@ -3,6 +3,7 @@ import {deliverNativeAppointmentCalendar} from '@/lib/services/native-appointmen
 import {NextRequest,NextResponse} from 'next/server';
 import {getNativeDatabase} from '@/lib/db/database';
 import {drainNativeOutbox} from '@/lib/db/repository/native-outbox';
+import {runNativeTaskReminders} from '@/lib/notifications/taskReminders';
 import {deliverNativePaymentInvoice} from '@/lib/services/invoiceSender';
 import {sendNotificationToUser} from '@/lib/firebase/firebaseNotification';
 export const runtime='nodejs';export const maxDuration=60;
@@ -40,6 +41,8 @@ export async function GET(request:NextRequest){
    if(result.errorCode==='NO_TOKEN'||result.errorCode==='CLIENT_ON_HOLD')return 'skipped';
    throw new Error('Push provider outcome not confirmed');
   });
-  return nativeResponseJson({success:true,summary});
+  // Task reminders ride on the same every-minute run; a failure here never blocks the queue above.
+  let tasks:unknown=null;try{tasks=await runNativeTaskReminders(db,new Date(),sendNotificationToUser);}catch(error){console.error('[TaskReminders]',error);}
+  return nativeResponseJson({success:true,summary,tasks});
  }catch{return nativeResponseJson({error:'Notification outbox failed'},{status:503});}
 }

@@ -57,6 +57,7 @@ function mapNotificationType(dataType?: string): string {
         'appointment_cancelled': 'appointment',
         'appointment_reminder': 'appointment',
         'task_assigned': 'task',
+        'task_reminder': 'task',
         'meal_plan_created': 'meal',
         'meal_plan_updated': 'meal',
         'meal_upcoming': 'meal',
@@ -82,6 +83,7 @@ function getAndroidNotificationChannel(dataType?: string): string {
         case 'payment_link_created':
             return 'dtps_payments';
         case 'task_assigned':
+        case 'task_reminder':
         case 'meal_plan':
         case 'meal_plan_created':
         case 'meal_plan_updated':
