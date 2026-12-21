@@ -1,18 +1,27 @@
 import type * as MongoTypes from '@/lib/db/mongo-types';
 import {AggregateField,Filter,type MongoDatabase,type Query} from '@/lib/db/mongo-types';
 import {formatInTimeZone,fromZonedTime} from 'date-fns-tz';
+import {nativeDirectoryStatuses} from './native-client-directory';
+import {nativeDates} from './native-plan-editor';
 const zone='Asia/Kolkata';
 const count=async(query:Query)=>(await query.count().get()).data().count;
 const asDate=(value:unknown)=>{if(value&&typeof (value as {toDate?:unknown}).toDate==='function')return (value as {toDate:()=>Date}).toDate();const date=value instanceof Date?value:new Date(value as string|number);return Number.isFinite(date.getTime())?date:null;};
 const paymentAmount=(row:MongoTypes.QueryDocumentSnapshot)=>{const amount=Number(row.get('finalAmount')??row.get('baseAmount')??row.get('amount')??0);return Number.isFinite(amount)?amount:0;};
+// "Active" means the same everywhere (All Clients, Reports, dashboards): paid and the plan has not ended.
+const liveActiveClients=async(db:MongoDatabase,query:Query)=>{
+ // One pass over clients and purchases (the same reads the Reports page uses), not one lookup per client.
+ const [clients,payments]=await Promise.all([query.select('holdStatus').get(),db.collection('unifiedpayments').select('client','status','paymentStatus','expectedEndDate','endDate').get()]);
+ const rows=clients.docs.map(d=>({_id:d.id,role:'client',holdStatus:d.get('holdStatus')}));
+ return (await nativeDirectoryStatuses(db,rows,payments.docs.map(d=>nativeDates(d.data())))).filter(row=>row.clientStatus==='active').length;
+};
 const sum=async(query:Query,field:string)=>Number((await query.aggregate({value:AggregateField.sum(field)}).get()).data().value||0);
 export async function nativeAdminStats(db:MongoDatabase,now=new Date()){
- const today=formatInTimeZone(now,zone,'yyyy-MM-dd'),start=fromZonedTime(today+'T00:00:00',zone),end=new Date(start.getTime()+86400000),month=fromZonedTime(today.slice(0,7)+'-01T00:00:00',zone),activeSince=new Date(now.getTime()-30*86400000);
+ const today=formatInTimeZone(now,zone,'yyyy-MM-dd'),start=fromZonedTime(today+'T00:00:00',zone),end=new Date(start.getTime()+86400000),month=fromZonedTime(today.slice(0,7)+'-01T00:00:00',zone);
  const clients=db.collection('users').where('role','==','client'),appointments=db.collection('appointments');
  const paidPayments=db.collection('unifiedpayments').where(Filter.or(Filter.where('paymentStatus','==','paid'),Filter.where('status','in',['paid','completed']))).select('finalAmount','baseAmount','amount','currency','paidAt','purchaseDate','createdAt');
  // Revenue belongs to settled payments. The old WooCommerce totals are retained only as a migration fallback.
  const [totalClients,activeClients,totalOrders,repeatCustomers,totalAppointments,completedAppointments,topRows,typeRows,paidRows,legacyRevenue,legacyMonthlyRevenue]=await Promise.all([
-  count(clients),count(clients.where(Filter.or(Filter.where('wooCommerceData.totalOrders','>',0),Filter.where('lastLoginAt','>=',activeSince),Filter.where('updatedAt','>=',activeSince)))),
+  count(clients),liveActiveClients(db,clients),
   sum(clients,'wooCommerceData.totalOrders'),
   count(clients.where('wooCommerceData.totalOrders','>',1)),
   count(appointments),count(appointments.where('scheduledAt','<',start).where('status','in',['confirmed','completed'])),
