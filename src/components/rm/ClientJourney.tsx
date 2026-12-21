@@ -60,7 +60,7 @@ function Empty({ text }: { text: string }) {
 }
 
 /** RM view of one client's complete journey. Nothing on this page can change the client. */
-export function ClientJourney({ clientId }: { clientId: string }) {
+export function ClientJourney({ clientId, apiBase = '/api/rm/clients', backHref = '/rm/clients', backLabel = 'My clients' }: { clientId: string; apiBase?: string; backHref?: string; backLabel?: string }) {
   const [data, setData] = useState<Journey | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('journey');
@@ -69,14 +69,14 @@ export function ClientJourney({ clientId }: { clientId: string }) {
   const load = useCallback(async () => {
     setError('');
     try {
-      const res = await fetch(`/api/rm/clients/${clientId}`, { cache: 'no-store' });
+      const res = await fetch(`${apiBase}/${clientId}`, { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Could not load the journey');
       setData(body as Journey);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the journey');
     }
-  }, [clientId]);
+  }, [clientId, apiBase]);
   useEffect(() => { void load(); }, [load]);
 
   const kindCounts = useMemo(() => {
@@ -108,7 +108,7 @@ export function ClientJourney({ clientId }: { clientId: string }) {
     <DashboardLayout>
       <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
         <div className="flex items-center justify-between">
-          <Link href="/rm/clients" className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-rose-500"><ArrowLeft className="h-4 w-4" /> My clients</Link>
+          <Link href={backHref} className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-rose-500"><ArrowLeft className="h-4 w-4" /> {backLabel}</Link>
           <span className="flex items-center gap-1.5 rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600"><Eye className="h-3.5 w-3.5" /> View only</span>
         </div>
 

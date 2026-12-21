@@ -3,6 +3,7 @@ import type {MongoDatabase,DocumentData,DocumentSnapshot} from '@/lib/db/mongo-t
 import {NativeDirectoryError} from './native-client-directory';
 import {nativeDates} from './native-plan-editor';
 import {hydrateNativeDocument} from '@/lib/storage/native-document';
+import {nativeTeamCoversClient} from './native-team';
 import {computeClientStatusFromDocs} from '@/lib/status/computeClientStatus';
 
 // Relationship Manager (RM): a health counselor assigns one RM to a client. The RM gets a
@@ -146,9 +147,11 @@ const diffList=(label:string,before:unknown,after:unknown,name:(id:unknown)=>str
 
 /** Full journey of one client for their RM (or an admin). View only. */
 export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:string){
- const actor=await rmViewer(db,actorId);
+ const actor=await activeUser(db,actorId);
  const doc=await clientDoc(db,clientId),client=nativeDates(await hydrateNativeDocument(doc.data()||{}));
- if(actor.role==='rm'&&client.assignedRm!==actorId)throw new NativeDirectoryError('This client is not assigned to you',403);
+ if(actor.role==='rm'){if(client.assignedRm!==actorId)throw new NativeDirectoryError('This client is not assigned to you',403);}
+ // Team leaders, heads and training see the journey of their team's clients (view only).
+ else if(actor.role!=='admin'&&!(await nativeTeamCoversClient(db,actorId,client)))throw new NativeDirectoryError('RM access required',403);
 
  const [outbox,logs,plans,histories,notes,tasks,payments]=await Promise.all([
   db.collection('_nativeOutbox').where('clientId','==',clientId).where('type','==','assignment-changed').get(),

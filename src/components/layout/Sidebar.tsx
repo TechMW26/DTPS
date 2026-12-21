@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -51,6 +51,18 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expandedFolders, setExpandedFolders] = useState<string[]>(['Content Management']);
+  // Team panel link: only for staff with a team position (and admins, who see all teams).
+  const [hasTeam, setHasTeam] = useState(false);
+  const sessionRole = session?.user?.role;
+  useEffect(() => {
+    if (typeof fetch !== 'function' || (sessionRole !== UserRole.DIETITIAN && sessionRole !== UserRole.HEALTH_COUNSELOR && sessionRole !== UserRole.ADMIN)) { setHasTeam(false); return; }
+    let cancelled = false;
+    fetch('/api/team/me', { cache: 'no-store' })
+      .then(res => (res.ok ? res.json() : null))
+      .then(body => { if (!cancelled) setHasTeam(!!body?.hasTeam); })
+      .catch(() => { if (!cancelled) setHasTeam(false); });
+    return () => { cancelled = true; };
+  }, [sessionRole]);
 
   const toggleFolder = (label: string) => {
     setExpandedFolders(prev => (
@@ -499,7 +511,17 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
     return null;
   }
 
-  const navigationItems = getNavigationItems(session.user.role);
+  const navigationItems: any[] = [...getNavigationItems(session.user.role)];
+  if (hasTeam) {
+    const teamItem = {
+      href: '/team',
+      label: session.user.role === UserRole.ADMIN ? 'Teams' : 'My Team',
+      icon: Users,
+      description: 'Your team and their clients'
+    };
+    const afterClients = navigationItems.findIndex((item: any) => item.href === '/dietician/clients' || item.href === '/health-counselor/clients');
+    navigationItems.splice(afterClients >= 0 ? afterClients + 1 : Math.min(1, navigationItems.length), 0, teamItem);
+  }
 
   // Filter out Dashboard from sidebar nav items (it's shown in header)
   // Roles & Access is shown only to Super Admins. Restricted admins (custom role) only see the sections their role can view.

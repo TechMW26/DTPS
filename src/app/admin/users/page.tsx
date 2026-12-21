@@ -1,6 +1,7 @@
 "use client";
 
 import {MigrationCorrectionNotice} from '@/components/ui/migration-correction-notice';
+import { TeamPlacementFields, saveTeamPlacement, type TeamPlacementValue } from '@/components/team/TeamPlacementFields';
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -157,6 +158,7 @@ export default function AdminUsersPage() {
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState({ admins: 0, dietitians: 0, healthCounselors: 0, clients: 0 });
+  const [teamPlacement, setTeamPlacement] = useState<TeamPlacementValue>({ position: '', reportsTo: '', dirty: false });
 
   // Activity dialog state
   const [activityOpen, setActivityOpen] = useState(false);
@@ -299,6 +301,7 @@ export default function AdminUsersPage() {
 
   function openCreate() {
     setEditing(null);
+    setTeamPlacement({ position: '', reportsTo: '', dirty: false });
     setForm({
       email: "",
       password: "",
@@ -326,6 +329,7 @@ export default function AdminUsersPage() {
 
   function openEdit(u: AdminUser) {
     setEditing(u);
+    setTeamPlacement({ position: '', reportsTo: '', dirty: false });
     // Extract country code from phone if exists
     let countryCode = "+91";
     let phoneNumber = u.phone || "";
@@ -554,6 +558,12 @@ export default function AdminUsersPage() {
       }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Save failed");
+      // Team position (Position + Reports to) is saved separately, after the user exists.
+      const savedId = editing?._id || data?._id || data?.user?._id;
+      if ((form.role === UserRole.DIETITIAN || form.role === UserRole.HEALTH_COUNSELOR) && teamPlacement.dirty && savedId) {
+        const placementError = await saveTeamPlacement(savedId, teamPlacement);
+        if (placementError) toast.error(`User saved, but team position was not: ${placementError}`);
+      }
       toast.success(editing ? "User updated successfully" : "User created successfully");
       setOpen(false);
       await fetchUsers();
@@ -1214,6 +1224,9 @@ export default function AdminUsersPage() {
                         placeholder="Consultation fee"
                       />
                     </div>
+                    {(form.role === UserRole.DIETITIAN || form.role === UserRole.HEALTH_COUNSELOR) && (
+                      <TeamPlacementFields userId={editing?._id || null} value={teamPlacement} onChange={setTeamPlacement} />
+                    )}
                   </div>
                 )}
               </TabsContent>
