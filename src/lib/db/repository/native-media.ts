@@ -2,6 +2,7 @@ import type * as MongoTypes from '@/lib/db/mongo-types';
 import {createHash} from 'node:crypto';
 import type {MongoDatabase,DocumentData} from '@/lib/db/mongo-types';
 import {hydrateNativeDocument} from '@/lib/storage/native-document';
+import {nativeActsFor} from './native-team-access';
 export interface MediaActor {id:string;role:string}
 export const nativeMediaHash=(url:string)=>createHash('sha256').update(new URL(url).href).digest('hex');
 async function currentMediaActor(db:MongoDatabase,actor:MediaActor|null){
@@ -14,7 +15,7 @@ async function clientAccess(db:MongoDatabase,actor:MediaActor|null,id:unknown){
  if(actor.id===id||actor.role==='admin')return true;
  if(!['dietitian','dietician','health_counselor'].includes(actor.role))return false;
  const [row]=await db.getAll(db.collection('users').doc(id),{fieldMask:['assignedHealthCounselor','assignedHealthCounselors','assignedDietitian','assignedDietitians']});if(!row.exists)return false;
- return actor.role==='health_counselor'?[row.get('assignedHealthCounselor'),...(row.get('assignedHealthCounselors')||[])].includes(actor.id):[row.get('assignedDietitian'),...(row.get('assignedDietitians')||[])].includes(actor.id);
+ return nativeActsFor(db,actor.id,actor.role==='health_counselor'?[row.get('assignedHealthCounselor'),...(row.get('assignedHealthCounselors')||[])]:[row.get('assignedDietitian'),...(row.get('assignedDietitians')||[])]);
 }
 export async function nativeMediaParentAccess(db:MongoDatabase,collection:string,data:DocumentData,actor:MediaActor|null,referencePath?:unknown[]){
  if(data.deletedAt||data.isDeleted)return false;

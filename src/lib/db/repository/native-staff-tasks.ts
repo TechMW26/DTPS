@@ -8,11 +8,12 @@ import {hydrateNativeDocument,prepareNativeDocument,prepareNativePatch} from '@/
 import {nativeJson} from './native-history';
 import {nativeDates} from './native-plan-editor';
 import {NativeStaffClientError} from './native-staff-client';
+import {nativeActsFor} from './native-team-access';
 export async function taskClientAccess(db:MongoDatabase,actorId:string,clientId:string,tx?:Transaction){
  if(!/^[a-f0-9]{24}$/.test(clientId))throw new NativeStaffClientError('Invalid client ID');const refs=[db.collection('users').doc(actorId),db.collection('users').doc(clientId)],rows=tx?await tx.getAll(...refs):await db.getAll(...refs),[actor,client]=rows;
  if(!actor.exists||(['inactive','suspended'].includes(actor.get('status'))||actor.get('isActive')===false))throw new NativeStaffClientError('Unauthorized',401);if(!client.exists||client.get('role')!=='client')throw new NativeStaffClientError('Client not found',404);
  const role=actor.get('role'),assigned=[client.get('assignedDietitian'),...(client.get('assignedDietitians')||[]),client.get('assignedHealthCounselor'),...(client.get('assignedHealthCounselors')||[])];
- if(role!=='admin'&&!(role==='client'&&actorId===clientId)&&!(['dietitian','health_counselor'].includes(role)&&assigned.includes(actorId)))throw new NativeStaffClientError('Client access denied',403);return {actor,client};
+ if(role!=='admin'&&!(role==='client'&&actorId===clientId)&&!(['dietitian','health_counselor'].includes(role)&&await nativeActsFor(db,actorId,assigned)))throw new NativeStaffClientError('Client access denied',403);return {actor,client};
 }
 const schema=z.object({taskType:z.enum(['General Followup','Habit Update','Session Booking','Sign Document','Form Allotment','Report Upload','Diary Update','Measurement Update','BCA Update','Progress Update']),title:z.string().trim().max(300).optional(),description:z.string().max(2000).optional(),startDate:z.coerce.date(),endDate:z.coerce.date(),allottedTime:z.string().regex(/^(?:\d{1,2}):\d{2}(?:\s*[AP]M)?$/i).optional(),repeatFrequency:z.number().int().min(0).max(365).optional(),notifyClientOnChat:z.boolean().optional(),notifyDieticianOnCompletion:z.string().max(300).optional(),status:z.enum(['pending','in-progress','completed','cancelled']).optional(),tags:z.array(z.string().regex(/^[a-f0-9]{24}$/)).max(1).optional(),operationId:z.string().min(1).max(128).optional()});
 export async function taskViews(db:MongoDatabase,rows:MongoTypes.DocumentSnapshot[]){

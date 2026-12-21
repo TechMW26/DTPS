@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {nativeHabitDay,NativeHabitError,type Habit} from './native-habits';
 import {nativeDates} from './native-plan-editor';
 import {hydrateNativeDocument,prepareNativeDocument,prepareNativePatch} from '@/lib/storage/native-document';
+import {nativeActsFor} from './native-team-access';
 export const assignmentField={water:'assignedWater',steps:'assignedSteps',sleep:'assignedSleep',activities:'assignedActivities'} as const;
 const activity=z.object({name:z.string().trim().min(1).max(300).default('Activity'),sets:z.number().int().min(0).max(10000).default(0),reps:z.number().int().min(0).max(100000).default(0),duration:z.number().min(0).max(1440).default(0),videoLink:z.union([z.literal(''),z.string().url().max(4000)]).default('')});
 const schemas={water:z.object({amount:z.number().positive().max(100000)}),steps:z.object({target:z.number().int().positive().max(200000)}),sleep:z.object({targetHours:z.number().int().min(0).max(24),targetMinutes:z.number().int().min(0).max(59).default(0)}).refine(v=>v.targetHours*60+v.targetMinutes>0&&v.targetHours*60+v.targetMinutes<=1440),activities:z.object({activities:z.array(activity).min(1).max(100)})};
@@ -16,7 +17,7 @@ export async function nativeHabitAssignment(db:MongoDatabase,actorId:string,clie
   const role=actor.get('role');if(!actor.exists||!['admin','dietitian','health_counselor'].includes(role)||actor.get('status')==='inactive')throw new NativeHabitError('Staff access required',403);
   if(!client.exists||client.get('role')!=='client')throw new NativeHabitError('Client not found',404);
   const assigned=role==='health_counselor'?[client.get('assignedHealthCounselor'),...(client.get('assignedHealthCounselors')||[])]:[client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])];
-  if(role!=='admin'&&!assigned.includes(actorId))throw new NativeHabitError('Client is not assigned to you',403);
+  if(role!=='admin'&&!await nativeActsFor(db,actorId,assigned))throw new NativeHabitError('Client is not assigned to you',403);
   const rows=await tx.get(db.collection('journaltrackings').where('client','==',clientId).where('date','>=',day.start).where('date','<',day.end).limit(2));
   if(rows.size>1)throw new NativeHabitError('Duplicate journal dates require reconciliation',409);
   const row=rows.docs[0],journal:DocumentData=row?nativeDates(await hydrateNativeDocument(row.data())):{},field=assignmentField[habit],now=new Date();

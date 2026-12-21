@@ -141,7 +141,7 @@ export function TeamPanel() {
               </div>
             )}
 
-            {selected && <MemberClients key={selected.id} member={selected} />}
+            {selected && <MemberClients key={selected.id} member={selected} profileBase={data?.canEdit ? (data.me.role === 'dietitian' ? '/dietician/clients' : '/health-counselor/clients') : '/team/clients'} />}
           </>
         )}
       </div>
@@ -150,7 +150,7 @@ export function TeamPanel() {
 }
 
 /** One team member's clients, the same list as that member's own My Clients page. */
-function MemberClients({ member }: { member: Member }) {
+function MemberClients({ member, profileBase = '/team/clients' }: { member: Member; profileBase?: string }) {
   const [clients, setClients] = useState<TeamClient[] | null>(null);
   const [total, setTotal] = useState(0);
   const [status, setStatus] = useState('');
@@ -204,7 +204,7 @@ function MemberClients({ member }: { member: Member }) {
           {clients.map((c) => {
             const name = [c.firstName, c.lastName].filter(Boolean).join(' ') || 'Unnamed client';
             return (
-              <Link key={c._id} href={`/team/clients/${c._id}`} className="group flex items-center gap-3 rounded-2xl p-3 ring-1 ring-gray-100 transition hover:bg-emerald-50/50 hover:ring-emerald-200">
+              <Link key={c._id} href={`${profileBase}/${c._id}`} className="group flex items-center gap-3 rounded-2xl p-3 ring-1 ring-gray-100 transition hover:bg-emerald-50/50 hover:ring-emerald-200">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-emerald-50 to-sky-50 text-xs font-bold text-emerald-700">{initials(name)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2"><span className="truncate font-medium text-gray-900">{name}</span><StatusChip status={c.clientStatus || 'lead'} /></span>

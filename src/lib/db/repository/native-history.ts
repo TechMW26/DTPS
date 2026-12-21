@@ -1,4 +1,5 @@
 import { Timestamp, type MongoDatabase, type DocumentData } from '@/lib/db/mongo-types';
+import {nativeActsFor} from './native-team-access';
 
 export function nativeJson(value: unknown): unknown {
   if (value instanceof Timestamp) return value.toDate().toISOString();
@@ -15,7 +16,7 @@ export async function nativeHistoryAccess(db: MongoDatabase, targetId: string, a
   if (!target.exists) return {status:404 as const};
   const data = target.data()!;
   const assigned = actor.role === 'dietitian' &&
-    (data.assignedDietitian === actor.id || data.assignedDietitians?.includes(actor.id));
+    await nativeActsFor(db, actor.id, [data.assignedDietitian, ...(data.assignedDietitians || [])]);
   return {status: actor.role === 'admin' || actor.id === targetId || assigned ? 200 as const : 403 as const};
 }
 

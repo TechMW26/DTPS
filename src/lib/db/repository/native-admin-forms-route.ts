@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {authOptions} from '@/lib/auth/config';
 import {getNativeDatabase} from '@/lib/db/database';
 import {readNativeClientForm,writeNativeClientForm,NativeFormError} from './native-client-forms';
+import {nativeActsFor} from './native-team-access';
 type Context={params:Promise<{clientId:string}>};
 export function nativeAdminFormHandlers(collection:'medicalinfos'|'lifestyleinfos',staffRole?:'dietitian'){
  async function run(req:NextRequest,{params}:Context,write:boolean){
@@ -12,7 +13,7 @@ export function nativeAdminFormHandlers(collection:'medicalinfos'|'lifestyleinfo
    const session=await getServerSession(authOptions);if(!session?.user?.id)throw new NativeFormError('Unauthorized',401);if(session.user.role!==(staffRole||'admin'))throw new NativeFormError('Staff access required',403);
    const {clientId}=await params;if(!/^[a-f0-9]{24}$/.test(clientId))throw new NativeFormError('Invalid client ID',400);
    const db=getNativeDatabase(),client=await db.collection('users').doc(clientId).get();if(!client.exists||client.get('role')!=='client')throw new NativeFormError('Client not found',404);
-   if(staffRole){const actor=await db.collection('users').doc(session.user.id).get();if(actor.get('role')!==staffRole||actor.get('status')!=='active'||![client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])].includes(session.user.id))throw new NativeFormError('Client is not assigned to you',403);}
+   if(staffRole){const actor=await db.collection('users').doc(session.user.id).get();if(actor.get('role')!==staffRole||actor.get('status')!=='active'||!await nativeActsFor(db,session.user.id,[client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])]))throw new NativeFormError('Client is not assigned to you',403);}
    if(!write)return nativeResponseJson({success:true,data:await readNativeClientForm(db,collection,clientId)||{},client:{id:clientId,firstName:client.get('firstName'),lastName:client.get('lastName'),email:client.get('email')}});
    const input=await req.json();if(!input||typeof input!=='object'||Array.isArray(input))throw new NativeFormError('Invalid form data',400);
    if(collection==='lifestyleinfos'){

@@ -41,11 +41,19 @@ test('heads see the same panel marked view only', async () => {
   expect(await screen.findByText('View only')).toBeInTheDocument();
 });
 
-test('picking a member loads exactly that member\'s clients and links to the read-only journey', async () => {
+test('a team lead\'s member clients open the full client profile for editing', async () => {
   mockFetch(true);
   render(<TeamPanel />);
   fireEvent.click(await screen.findByRole('button', { name: 'View clients of Ravi HC' }));
   const link = await screen.findByRole('link', { name: /Pooja Saxena/ });
-  expect(link).toHaveAttribute('href', `/team/clients/${'c'.repeat(24)}`);
+  expect(link).toHaveAttribute('href', `/health-counselor/clients/${'c'.repeat(24)}`);
   await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.some(([u]) => String(u).includes(`memberId=${'a'.repeat(24)}`))).toBe(true));
+});
+
+test('heads open team clients in the read-only journey', async () => {
+  mockFetch(false);
+  render(<TeamPanel />);
+  fireEvent.click(await screen.findByRole('button', { name: 'View clients of Ravi HC' }));
+  const link = await screen.findByRole('link', { name: /Pooja Saxena/ });
+  expect(link).toHaveAttribute('href', `/team/clients/${'c'.repeat(24)}`);
 });

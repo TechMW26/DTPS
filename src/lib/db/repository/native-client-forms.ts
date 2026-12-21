@@ -4,6 +4,7 @@ import {z} from 'zod';
 import type {MongoDatabase,Query,DocumentData} from '@/lib/db/mongo-types';
 import {hydrateNativeDocument,prepareNativeDocument,prepareNativePatch} from '@/lib/storage/native-document';
 import {nativeJson} from './native-history';
+import {nativeActsFor} from './native-team-access';
 const text=z.string().max(10000).optional(),strings=z.array(z.string().max(1000)).max(200).optional();
 const fields=(keys:string[],schema:any)=>Object.fromEntries(keys.map(key=>[key,schema]));
 const medical=z.object({
@@ -45,7 +46,7 @@ export async function writeNativeClientForm(db:MongoDatabase,collection:ClientFo
    const accounts=await tx.getAll(db.collection('users').doc(actorId),db.collection('users').doc(userId));client=accounts[1];actor=accounts[0];
    if(actor.get('role')!==(staffRole||'admin')||actor.get('status')!=='active')throw new NativeFormError('Staff access required',403);
    if(!client.exists||client.get('role')!=='client')throw new NativeFormError('Client not found',404);
-   if(staffRole&&![client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])].includes(actorId))throw new NativeFormError('Client is not assigned to you',403);
+   if(staffRole&&!await nativeActsFor(db,actorId||'',[client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])]))throw new NativeFormError('Client is not assigned to you',403);
   }
   const rows=await tx.get(queryFor(db,collection,userId,date).limit(2));if(rows.size>1)throw new Error('Duplicate client form requires reconciliation');
   const current=rows.docs[0],now=new Date();
