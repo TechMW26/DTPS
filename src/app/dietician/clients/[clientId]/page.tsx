@@ -3456,6 +3456,8 @@ export default function ClientDetailPage() {
               <BookingsSection
                 clientId={client._id}
                 clientName={`${client.firstName} ${client.lastName}`}
+                userRole={isAdmin ? "admin" : "dietitian"}
+                dietitianId={client.assignedDietitian?._id}
                 onRegisterReset={(fn: () => void) =>
                   registerReset("bookings", fn)
                 }
