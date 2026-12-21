@@ -222,6 +222,7 @@ export default function UnifiedAppointmentBookingPage() {
       await fetchClients();
 
       // For admin, also fetch providers
+      let loadedProviders: Provider[] = [];
       if (isAdmin) {
         const [dietRes, hcRes] = await Promise.all([
           fetch('/api/users/dietitians'),
@@ -250,13 +251,44 @@ export default function UnifiedAppointmentBookingPage() {
           });
         }
         setProviders(allProviders);
+        loadedProviders = allProviders;
       }
+
+      await preselectClientFromUrl(loadedProviders);
 
     } catch (error) {
       console.error('Error fetching data:', error);
       toast.error('Failed to load data');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Opened from a client's profile ("Advanced Booking"): start with that client already chosen.
+  const preselectClientFromUrl = async (loadedProviders: Provider[]) => {
+    const clientId = new URLSearchParams(window.location.search).get('clientId') || '';
+    if (!/^[a-f0-9]{24}$/i.test(clientId)) return;
+    try {
+      const res = await fetch(`/api/users/${clientId}`);
+      if (!res.ok) return;
+      const user = (await res.json())?.user;
+      if (!user || (user.role && user.role !== 'client')) return;
+      const client: Client = {
+        _id: String(user._id || clientId),
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        email: user.email || '',
+        avatar: user.avatar,
+        phone: user.phone,
+      };
+      setSelectedClient(client);
+      setClients(prev => [client, ...prev.filter(c => c._id !== client._id)]);
+      const assigned = user.assignedDietitian;
+      const assignedId = typeof assigned === 'object' && assigned ? assigned._id : assigned;
+      const provider = loadedProviders.find(p => p._id === assignedId);
+      if (provider) setSelectedProvider(provider);
+    } catch {
+      // Not critical: the client can still be picked from the list.
     }
   };
 

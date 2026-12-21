@@ -210,10 +210,14 @@ export default function BookingsSection({ clientId, clientName, userRole = 'diet
     // Get dietitian ID - use prop if provided, otherwise use session user id (for dietitians booking themselves)
     // Staff always book as themselves (the server only allows that); only an admin books for the given dietitian.
     const selfId = (session?.user as any)?.id;
-    const bookingDietitianId = (session?.user as any)?.role === 'admin' ? (dietitianId || selfId) : (selfId || dietitianId);
+    const isAdminUser = (session?.user as any)?.role === 'admin';
+    // An admin is never the provider: book with the client's assigned dietitian.
+    const bookingDietitianId = isAdminUser ? dietitianId : (selfId || dietitianId);
     
     if (!bookingDietitianId) {
-      toast.error('No dietitian assigned to this client');
+      toast.error(isAdminUser
+        ? 'This client has no dietitian assigned. Assign one first, or use Advanced Booking to pick a provider.'
+        : 'No dietitian assigned to this client');
       return;
     }
 
@@ -332,7 +336,7 @@ export default function BookingsSection({ clientId, clientName, userRole = 'diet
             Quick Book
           </Button>
           <Button size="sm" variant="outline" asChild>
-            <Link href={`/appointments/book-client?clientId=${clientId}`}>
+            <Link href={`/appointments/unified-booking?clientId=${clientId}`}>
               <Calendar className="h-4 w-4 mr-2" />
               Advanced Booking
             </Link>
