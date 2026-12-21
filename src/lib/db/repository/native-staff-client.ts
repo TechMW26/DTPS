@@ -6,6 +6,7 @@ import {hydrateNativeDocument,prepareNativePatch} from '@/lib/storage/native-doc
 import {nativeJson} from './native-history';
 import {nativePhoneVariations} from './native-registration';
 import {validatePhoneNumber} from '@/lib/validations/contact';
+import {nativeActsFor} from './native-team-access';
 export class NativeStaffClientError extends Error {constructor(message:string,public status=400){super(message);}}
 export async function assignedNativeClient(db:MongoDatabase,actorId:string,clientId:string,tx?:Transaction,admin=false){
  if(!/^[a-f0-9]{24}$/.test(clientId))throw new NativeStaffClientError('Invalid client ID');
@@ -13,7 +14,7 @@ export async function assignedNativeClient(db:MongoDatabase,actorId:string,clien
  const [actor,client]=tx?await tx.getAll(...refs):await db.getAll(...refs);
  if(!actor.exists||(['inactive','suspended'].includes(actor.get('status'))||actor.get('isActive')===false)||!['dietitian',...(admin?['admin']:[])].includes(actor.get('role')))throw new NativeStaffClientError('Staff access required',403);
  if(!client.exists||client.get('role')!=='client')throw new NativeStaffClientError('Client not found',404);
- if(actor.get('role')!=='admin'&&![client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])].includes(actorId))throw new NativeStaffClientError('Client is not assigned to you',403);
+ if(actor.get('role')!=='admin'&&!await nativeActsFor(db,actorId,[client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])]))throw new NativeStaffClientError('Client is not assigned to you',403);
  return {actor,client};
 }
 const profileFields='clientId firstName lastName email phone gender dateOfBirth heightCm weightKg activityLevel generalGoal dietType allergies dailyGoals goals assignedDietitian assignedDietitians createdAt updatedAt clientStatus avatar profileImage'.split(' ');

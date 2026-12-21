@@ -1,6 +1,7 @@
 import type * as MongoTypes from '@/lib/db/mongo-types';
 import {Timestamp,type MongoDatabase,type DocumentData,type DocumentSnapshot,type Query,type WhereFilterOp} from '@/lib/db/mongo-types';
 import {hydrateNativeDocument,prepareNativeDocument,prepareNativePatch} from '@/lib/storage/native-document';
+import {nativeActsFor} from './native-team-access';
 export function nativeDates(value:any):any {
  if(value instanceof Timestamp)return value.toDate();
  if(Array.isArray(value))return value.map(nativeDates);
@@ -15,6 +16,7 @@ export class NativePlanEditor {
  private documents=new Map<string,DocumentSnapshot>();
  private queries:Array<{query:Query;signature:string}>=[];
  constructor(private db:MongoDatabase){}
+ get database(){return this.db;}
  private projections=new Map<string,Promise<DocumentData|null>>();
  projection(collection:string,id:string,fields:string[]):Promise<DocumentData|null>{
   if(!id||id.includes('/'))return Promise.resolve(null);
@@ -106,6 +108,6 @@ export async function nativePlanStaffAccess(editor:NativePlanEditor,plan:Documen
  if(!['dietitian','health_counselor'].includes(role))return false;
  const client=await editor.document('users',plan.clientId);if(!client)return false;
  return role==='health_counselor'
-  ?client.assignedHealthCounselor===actor.id||client.assignedHealthCounselors?.includes(actor.id)===true
-  :client.assignedDietitian===actor.id||client.assignedDietitians?.includes(actor.id)===true;
+  ?nativeActsFor(editor.database,actor.id,[client.assignedHealthCounselor,...(client.assignedHealthCounselors||[])])
+  :nativeActsFor(editor.database,actor.id,[client.assignedDietitian,...(client.assignedDietitians||[])]);
 }

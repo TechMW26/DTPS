@@ -1,6 +1,7 @@
 import type * as MongoTypes from '@/lib/db/mongo-types';
 import { differenceInCalendarDays } from 'date-fns';
 import { Timestamp, type MongoDatabase, type DocumentData } from '@/lib/db/mongo-types';
+import {nativeActsFor} from './native-team-access';
 
 export class NativePlanDeletionConflict extends Error {}
 
@@ -30,9 +31,9 @@ export async function deleteNativeMealPlan(
     if (role !== 'admin') {
       const client = typeof plan.clientId === 'string'
         ? (await tx.get(db.collection('users').doc(plan.clientId))).data() : undefined;
-      const assigned = role === 'health_counselor'
-        ? client?.assignedHealthCounselor === actor.id || client?.assignedHealthCounselors?.includes(actor.id)
-        : client?.assignedDietitian === actor.id || client?.assignedDietitians?.includes(actor.id);
+      const assigned = await nativeActsFor(db, actor.id, role === 'health_counselor'
+        ? [client?.assignedHealthCounselor, ...(client?.assignedHealthCounselors || [])]
+        : [client?.assignedDietitian, ...(client?.assignedDietitians || [])]);
       if (!assigned) throw new Error('Forbidden: client is not assigned to this staff member');
     }
 

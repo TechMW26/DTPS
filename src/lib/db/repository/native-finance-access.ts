@@ -1,5 +1,6 @@
 import {Filter,type MongoDatabase,type DocumentData} from '@/lib/db/mongo-types';
 import {NativeCheckoutError} from './native-checkout';
+import {nativeActsFor} from './native-team-access';
 export async function nativeFinanceActor(db:MongoDatabase,id:string){
  const row=await db.collection('users').doc(id).get();if(!row.exists||['inactive','suspended'].includes(row.get('status'))||!['admin','dietitian','health_counselor','client'].includes(row.get('role')))throw new NativeCheckoutError('Forbidden',403);
  return {id,role:row.get('role') as string};
@@ -9,7 +10,7 @@ export async function nativeFinanceClient(db:MongoDatabase,actor:{id:string;role
  const row=await db.collection('users').doc(clientId).get();if(!row.exists||row.get('role')!=='client')throw new NativeCheckoutError('Client not found',404);
  const data=row.data()!;
  const assigned=actor.role==='dietitian'?[data.assignedDietitian,...(data.assignedDietitians||[])]:actor.role==='health_counselor'?[data.assignedHealthCounselor,...(data.assignedHealthCounselors||[])]:[];
- if(actor.role!=='admin'&&!(actor.role==='client'&&!write&&actor.id===clientId)&&!assigned.includes(actor.id))throw new NativeCheckoutError('Client access denied',403);
+ if(actor.role!=='admin'&&!(actor.role==='client'&&!write&&actor.id===clientId)&&!(write?assigned.includes(actor.id):await nativeActsFor(db,actor.id,assigned)))throw new NativeCheckoutError('Client access denied',403);
  return data;
 }
 export async function nativeFinanceClientIds(db:MongoDatabase,actor:{id:string;role:string}){

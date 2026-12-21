@@ -3,6 +3,7 @@ import type {MongoDatabase,DocumentData} from '@/lib/db/mongo-types';
 import {nativeDates} from './native-plan-editor';
 import {hydrateNativeDocument} from '@/lib/storage/native-document';
 import {planPriceWithTax} from '@/lib/services/invoiceTemplate';
+import {nativeActsFor} from './native-team-access';
 export class NativeInvoiceError extends Error{constructor(message:string,public status:number){super(message);}}
 export async function nativeInvoicePayment(db:MongoDatabase,paymentId:string,actorId:string,send=false){
  if(!/^[a-f0-9]{24}$/i.test(paymentId))throw new NativeInvoiceError('Invalid payment ID',400);
@@ -12,7 +13,7 @@ export async function nativeInvoicePayment(db:MongoDatabase,paymentId:string,act
  const clientId=payment.get('client');if(typeof clientId!=='string'||clientId.includes('/'))throw new NativeInvoiceError('Payment client requires reconciliation',409);
  const client=await db.collection('users').doc(clientId).get(),role=account.get('role');
  const assigned=role==='dietitian'?[payment.get('dietitian'),client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])]:role==='health_counselor'?[client.get('assignedHealthCounselor'),...(client.get('assignedHealthCounselors')||[])]:[];
- if(role!=='admin'&&!(role==='client'&&!send&&actorId===clientId)&&!assigned.includes(actorId))throw new NativeInvoiceError('Forbidden',403);
+ if(role!=='admin'&&!(role==='client'&&!send&&actorId===clientId)&&!(send?assigned.includes(actorId):await nativeActsFor(db,actorId,assigned)))throw new NativeInvoiceError('Forbidden',403);
  const person=client.exists?{_id:clientId,...Object.fromEntries(['firstName','lastName','email','phone'].filter(key=>client.get(key)!==undefined).map(key=>[key,client.get(key)]))}:null;
  return {...nativeDates(await hydrateNativeDocument(payment.data()!)),_id:payment.id,client:person};
 }

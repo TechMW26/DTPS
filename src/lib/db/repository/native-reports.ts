@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import type {MongoDatabase,DocumentData} from '@/lib/db/mongo-types';
 import {hydrateNativeDocument,prepareNativePatch} from '@/lib/storage/native-document';
 import {nativeMediaParentAccess,type MediaActor,lookupNativeFile} from './native-media';
+import {nativeActsFor} from './native-team-access';
 export class NativeReportError extends Error{constructor(message:string,public status:number){super(message);}}
 function valid(id:string){if(!/^[a-f0-9]{24}$/.test(id))throw new NativeReportError('Invalid report ID',400);}
 function references(row:MongoTypes.DocumentSnapshot){return [...new Set<string>((row.get('parents')||[]).filter((id:unknown)=>typeof id==='string'&&/^[a-f0-9]{24}$/.test(id)))];}
@@ -35,13 +36,13 @@ export async function deleteNativeReport(db:MongoDatabase,id:string,actor:MediaA
   for(const row of parents)if(row.exists){const data=await hydrateNativeDocument(row.data()!);if((data.reports||[]).some((report:DocumentData)=>report.id===id))current.push({row,data});}
   const ownerIds=[...new Set(current.map(({data})=>data.userId).filter((value:unknown)=>typeof value==='string'&&/^[a-f0-9]{24}$/.test(value)))];
   const owners=ownerIds.length?await tx.getAll(...ownerIds.map(owner=>db.collection('users').doc(owner))):[];
-  const canAccess=(owner:string)=>{
+  const canAccess=async(owner:string)=>{
    if(role==='admin'||owner===actor.id)return true;
    const client=owners.find(row=>row.id===owner);if(!client?.exists)return false;
    const assigned=role==='dietitian'?[client.get('assignedDietitian'),...(client.get('assignedDietitians')||[])]:role==='health_counselor'?[client.get('assignedHealthCounselor'),...(client.get('assignedHealthCounselors')||[])]:[];
-   return assigned.includes(actor.id);
+   return nativeActsFor(db,actor.id,assigned);
   };
-  if(current.some(({data})=>!canAccess(data.userId))||(!current.length&&role!=='admin'&&file.get('uploadedBy')!==actor.id))throw new NativeReportError('Report access denied',403);
+  if((await Promise.all(current.map(({data})=>canAccess(data.userId)))).some(ok=>!ok)||(!current.length&&role!=='admin'&&file.get('uploadedBy')!==actor.id))throw new NativeReportError('Report access denied',403);
   const now=new Date();
   for(const {row,data} of current)tx.update(row.ref,await prepareNativePatch(row.data()!,{reports:data.reports.filter((report:DocumentData)=>report.id!==id),updatedAt:now}));
   if(file.exists)tx.update(file.ref,{deletedAt:now,updatedAt:now});if(grid.exists)tx.update(grid.ref,{deletedAt:now});

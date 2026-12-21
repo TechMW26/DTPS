@@ -2,6 +2,7 @@ import {nativeResponseJson} from '@/lib/api/native-response';
 import { validPlanDate, planNeedsDateCorrection } from '@/lib/meal-plan-date-validity';
 import { getNativeDatabase } from '@/lib/db/database';
 import { NativePlanEditor, nativePlanStaffAccess, appendNativePlanAudit } from '@/lib/db/repository/native-plan-editor';
+import { nativeActsFor } from '@/lib/db/repository/native-team-access';
 import { deleteNativeMealPlan, NativePlanDeletionConflict } from '@/lib/db/repository/native-meal-plans';
 import { clearCacheByTag } from '@/lib/cache/memoryCache';
 import { NextRequest, NextResponse } from "next/server";
@@ -330,22 +331,14 @@ const isSessionUserAssignedToClient = async (
 
   if (!client) return false;
 
+  const ids = (list: unknown[]) => list.map((id: any) => id?.toString());
+
   if (role === UserRole.DIETITIAN || role === "dietician") {
-    return (
-      client.assignedDietitian?.toString() === sessionUserId ||
-      client.assignedDietitians?.some(
-        (id: any) => id?.toString() === sessionUserId,
-      )
-    );
+    return nativeActsFor(editor.database, sessionUserId, ids([client.assignedDietitian, ...(client.assignedDietitians || [])]));
   }
 
   if (role === UserRole.HEALTH_COUNSELOR || role === "health_counselor") {
-    return (
-      client.assignedHealthCounselor?.toString() === sessionUserId ||
-      client.assignedHealthCounselors?.some(
-        (id: any) => id?.toString() === sessionUserId,
-      )
-    );
+    return nativeActsFor(editor.database, sessionUserId, ids([client.assignedHealthCounselor, ...(client.assignedHealthCounselors || [])]));
   }
 
   return false;
