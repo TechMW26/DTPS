@@ -1,7 +1,7 @@
 import type * as MongoTypes from '@/lib/db/mongo-types';
 import {indexedDashboardRows} from './native-dashboard-indexed';
 import {nativeMigrationIssues} from './native-migration-issues';
-import {type MongoDatabase,type DocumentData} from '@/lib/db/mongo-types';
+import {Filter,type MongoDatabase,type DocumentData} from '@/lib/db/mongo-types';
 import {nativeDates} from './native-plan-editor';
 import {computeClientStatusFromDocs} from '@/lib/status/computeClientStatus';
 
@@ -49,7 +49,8 @@ export async function listNativeAdminClients(db:MongoDatabase,params:URLSearchPa
  const page=integer(params.get('page'),1,100000),limit=integer(params.get('limit'),20,100),search=(params.get('search')||'').trim().toLowerCase(),status=params.get('status')||'',assignment=params.get('assigned')||'',onboarding=params.get('onboarding')||'';
  const from=dateBoundary(params.get('dateFrom')),to=dateBoundary(params.get('dateTo'),true);if(from&&to&&from>to)throw new NativeDirectoryError('Start date must not exceed end date');
  const dt=params.get('dietitianId'),hc=params.get('healthCounselorId');for(const id of [dt,hc])if(id&&!/^[a-f0-9]{24}$/i.test(id))throw new NativeDirectoryError('Invalid staff ID');
- let query:MongoTypes.Query=db.collection('users').where('role','==','client');if(from)query=query.where('createdAt','>=',from);if(to)query=query.where('createdAt','<=',to);if(dt)query=query.where('assignedDietitian','==',dt);if(hc)query=query.where('assignedHealthCounselor','==',hc);if(onboarding==='done')query=query.where('onboardingCompleted','==',true);
+ let query:MongoTypes.Query=db.collection('users').where('role','==','client');if(from)query=query.where('createdAt','>=',from);if(to)query=query.where('createdAt','<=',to);// A staff member's clients are primary and secondary assignments, exactly as on their own My Clients page.
+ if(dt)query=query.where(Filter.or(Filter.where('assignedDietitian','==',dt),Filter.where('assignedDietitians','array-contains',dt)));if(hc)query=query.where(Filter.or(Filter.where('assignedHealthCounselor','==',hc),Filter.where('assignedHealthCounselors','array-contains',hc)));if(onboarding==='done')query=query.where('onboardingCompleted','==',true);
  const summary=await adminClientSummary(db);
  let ids:string[],total:number;let pageProfiles:DocumentData[]|undefined;let filteredStatuses:Map<string,unknown>|undefined;
  if(!search&&!status&&!assignment&&onboarding!=='pending'){

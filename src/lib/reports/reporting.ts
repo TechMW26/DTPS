@@ -30,6 +30,8 @@ export interface ReportClient {
   code: string;
   phone: string;
   dt: string;
+  /** Secondary dietitians (the client also shows on their My Clients and dashboard). */
+  dts?: string[];
   hc: string;
   status: ClientStatusKey;
   enrolledAt: string | null;
@@ -104,7 +106,7 @@ export function continuesAfter(client: ReportClient, purchase: ReportPurchase): 
 /** Clients that match the plan / category / dietitian filters (the period is applied per report). */
 export function filterClients(data: ReportDataset, f: ReportFilters): ReportClient[] {
   return data.clients.filter((c) => {
-    if (f.dietitianId && c.dt !== f.dietitianId) return false;
+    if (f.dietitianId && c.dt !== f.dietitianId && !(c.dts || []).includes(f.dietitianId)) return false;
     if (!f.category && !f.plan) return true;
     const plan = currentPurchase(c);
     if (f.category && (plan?.category || NO_PLAN) !== f.category) return false;

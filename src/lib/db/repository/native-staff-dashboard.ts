@@ -7,14 +7,16 @@ import {canonicalizePurchaseRecords} from '@/lib/payments/canonicalize-purchases
 import {resolveEntitlementEndDate} from '@/lib/payments/entitlement-dates';
 import {todayIST,toISTDateKey} from '@/lib/utils/ist';
 import {pendingPlanNeededDate} from '@/lib/meal-plan-pending-dates';
+import {nativeDirectoryStatuses} from './native-client-directory';
 import {indexedDashboardRows,hydrateDashboardClientDetails,indexedDashboardScope,indexedDashboardClients,indexedDashboardPaymentSummary,indexedDashboardPlanSummary,summarizeDashboardPayments} from './native-dashboard-indexed';
 export async function dashboardClients(db:MongoDatabase,actorId:string,kind:'dietitian'|'health_counselor'|'pending',dietitianId?:string|null){
  const actor=await nativeAppointmentActor(db,actorId),role=actor.get('role');if(role==='client'||kind==='health_counselor'&&!['admin','health_counselor'].includes(role))throw new NativeStaffClientError('Forbidden',403);
  let query:Query=db.collection('users').where('role','==','client');const staff=role==='admin'?dietitianId:actorId;
- if(staff){const conditions=kind==='health_counselor'?[Filter.where('assignedHealthCounselor','==',staff),Filter.where('assignedHealthCounselors','array-contains',staff)]:[Filter.where('assignedDietitian','==',staff),Filter.where('assignedDietitians','array-contains',staff)];if(role==='health_counselor'&&kind!=='health_counselor')conditions.push(Filter.where('assignedHealthCounselor','==',staff),Filter.where('assignedHealthCounselors','array-contains',staff));if(kind!=='pending')conditions.push(Filter.where('createdBy.userId','==',staff));query=query.where(Filter.or(...conditions));}
+ if(staff){const conditions=kind==='health_counselor'?[Filter.where('assignedHealthCounselor','==',staff),Filter.where('assignedHealthCounselors','array-contains',staff)]:[Filter.where('assignedDietitian','==',staff),Filter.where('assignedDietitians','array-contains',staff)];if(role==='health_counselor'&&kind!=='health_counselor')conditions.push(Filter.where('assignedHealthCounselor','==',staff),Filter.where('assignedHealthCounselors','array-contains',staff));query=query.where(Filter.or(...conditions));}
  let denseScope=false;
  if(process.env.DATABASE_PROVIDER==='mongodb'){
-  const scope=await indexedDashboardScope(staff,kind==='health_counselor',role==='health_counselor'&&kind!=='health_counselor',kind!=='pending');
+  // Same scope as My Clients: assigned (primary or secondary) clients only.
+  const scope=await indexedDashboardScope(staff,kind==='health_counselor',role==='health_counselor'&&kind!=='health_counselor',false);
   // Summary projections depend only on this authorized scope; counting every
   // client just to choose a read strategy adds a global aggregation per request.
   denseScope=scope.length>=3000;
@@ -483,6 +485,8 @@ async function dashboardAppointments(db:MongoDatabase,actorId:string,role:string
 }
 export async function nativeStaffStats(db:MongoDatabase,actorId:string,kind:'dietitian'|'health_counselor'){
  const {clients:assignedClients,role,summaryOnly,denseScope}=await dashboardClients(db,actorId,kind),clientIds=assignedClients.map(c=>c._id),clientMap=new Map(assignedClients.map(c=>[c._id,c]));
+ // Count lead/active/inactive/hold the same way My Clients and Broadcast do: from the client's purchases, not the stored field.
+ if(assignedClients.length){const live=await nativeDirectoryStatuses(db,assignedClients.map(c=>({...c,role:'client'})));live.forEach((row,i)=>{assignedClients[i].clientStatus=row.clientStatus;});}
  const today=new Date();today.setHours(0,0,0,0);const startOfToday=today,endOfToday=new Date(today.getTime()+86400000),endOfPendingWindow=new Date(today.getTime()+4*86400000),startOfExpiredWindow=new Date(today.getTime()-3*86400000),todayMonth=today.getMonth(),todayDate=today.getDate();
  const useCoveringIndexes=process.env.DATABASE_PROVIDER==='mongodb';
  // Reuse this request's verified scope density; do not bill a second population count.

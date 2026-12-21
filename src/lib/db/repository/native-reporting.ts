@@ -7,7 +7,7 @@ import type {ClientStatusKey,ReportClient,ReportDataset,ReportPurchase} from '@/
 
 // Reporting dashboard data: one compact row per client with their successful purchases.
 // Read-only. Status is worked out exactly like the All Clients page.
-const CLIENT_FIELDS=['firstName','lastName','clientId','dtps_id','phone','createdAt','assignedDietitian','assignedHealthCounselor','holdStatus'] as const;
+const CLIENT_FIELDS=['firstName','lastName','clientId','dtps_id','phone','createdAt','assignedDietitian','assignedDietitians','assignedHealthCounselor','holdStatus'] as const;
 const PAYMENT_FIELDS=['client','planName','planCategory','durationLabel','durationDays','status','paymentStatus','paidAt','createdAt','expectedStartDate','expectedEndDate','startDate','endDate','finalAmount','amount'] as const;
 const iso=(value:unknown)=>{if(!value)return null;const date=value instanceof Date?value:new Date(value as string);return Number.isNaN(date.getTime())?null:date.toISOString();};
 const fullName=(row:DocumentData|undefined)=>[row?.firstName,row?.lastName].map(v=>String(v||'').trim()).filter(Boolean).join(' ');
@@ -25,7 +25,7 @@ export function reportClientOf(id:string,row:DocumentData,payments:DocumentData[
  })).sort((a,b)=>(a.at||'').localeCompare(b.at||''));
  return {
   id,name:fullName(row)||'Unnamed client',code:String(row.clientId||row.dtps_id||''),phone:String(row.phone||''),
-  dt:String(row.assignedDietitian||''),hc:String(row.assignedHealthCounselor||''),
+  dt:String(row.assignedDietitian||''),dts:(Array.isArray(row.assignedDietitians)?row.assignedDietitians:[]).map(String),hc:String(row.assignedHealthCounselor||''),
   status:computeClientStatusFromDocs(payments,!!row.holdStatus?.isOnHold) as ClientStatusKey,
   enrolledAt:iso(row.createdAt),purchases,
  };
