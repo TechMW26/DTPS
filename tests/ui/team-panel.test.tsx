@@ -57,3 +57,10 @@ test('heads open team clients in the read-only journey', async () => {
   const link = await screen.findByRole('link', { name: /Pooja Saxena/ });
   expect(link).toHaveAttribute('href', `/team/clients/${'c'.repeat(24)}`);
 });
+
+test('the View button opens the member profile page (same page admin uses)', async () => {
+  mockFetch(true);
+  render(<TeamPanel />);
+  const link = await screen.findByRole('link', { name: 'View profile of Ravi HC' });
+  expect(link).toHaveAttribute('href', `/team/health-counselors/${'a'.repeat(24)}`);
+});

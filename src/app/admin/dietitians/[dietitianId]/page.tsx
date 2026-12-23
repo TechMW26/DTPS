@@ -2,7 +2,7 @@
 import { startForegroundPolling } from '@/lib/browser/foreground-polling';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useRealtime } from '@/hooks/useRealtime';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -224,6 +224,9 @@ export default function AdminDietitianDetailPage() {
   const params = useParams();
   const router = useRouter();
   const dietitianId = params.dietitianId as string;
+  // Opened from My Team (/team/...): same page, read only, data from the team API.
+  const team = (usePathname() || '').startsWith('/team/');
+  const [clientBase, setClientBase] = useState('/admin/clients');
 
   const [dietitian, setDietitian] = useState<Dietitian | null>(null);
   const [clients, setClients] = useState<ClientProgress[]>([]);
@@ -249,11 +252,11 @@ export default function AdminDietitianDetailPage() {
   const fetchDietitianDetailsQuiet = useCallback(async () => {
     if (!dietitianId) return;
     try {
-      const response = await fetch(`/api/admin/dietitians/${encodeURIComponent(dietitianId)}`);
+      const response = await fetch(team ? `/api/team/members/${encodeURIComponent(dietitianId)}` : `/api/admin/dietitians/${encodeURIComponent(dietitianId)}`);
       if (!response.ok) return;
 
       const data = await response.json();
-      setDietitian(data.dietitian);
+      setDietitian(data.dietitian); if (data.clientBase) setClientBase(data.clientBase);
       setClients(data.clients || []);
       setAppointments(data.appointments || []);
       setPayments(data.payments || []);
@@ -296,7 +299,7 @@ export default function AdminDietitianDetailPage() {
   const fetchDietitianDetails = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/admin/dietitians/${encodeURIComponent(dietitianId)}`);
+      const response = await fetch(team ? `/api/team/members/${encodeURIComponent(dietitianId)}` : `/api/admin/dietitians/${encodeURIComponent(dietitianId)}`);
       if (!response.ok) {
         const errorData = await response.json().catch(() => null);
         const errorMessage = errorData?.error || 'Failed to fetch dietitian details';
@@ -309,7 +312,7 @@ export default function AdminDietitianDetailPage() {
       }
 
       const data = await response.json();
-      setDietitian(data.dietitian);
+      setDietitian(data.dietitian); if (data.clientBase) setClientBase(data.clientBase);
       setClients(data.clients || []);
       setAppointments(data.appointments || []);
       setPayments(data.payments || []);
@@ -353,7 +356,7 @@ export default function AdminDietitianDetailPage() {
       if (!response.ok) throw new Error('Failed to update dietitian');
 
       const data = await response.json();
-      setDietitian(data.dietitian);
+      setDietitian(data.dietitian); if (data.clientBase) setClientBase(data.clientBase);
       setIsEditing(false);
       toast.success('Dietitian updated successfully');
     } catch (error) {
@@ -446,7 +449,7 @@ export default function AdminDietitianDetailPage() {
         <div className="flex flex-col items-center justify-center min-h-screen">
           <AlertCircle className="h-16 w-16 text-gray-400 mb-4" />
           <h2 className="text-xl font-semibold text-gray-600">Dietitian not found</h2>
-          <Button onClick={() => router.push('/admin/dietitians')} className="mt-4">
+          <Button onClick={() => router.push(team ? '/team' : '/admin/dietitians')} className="mt-4">
             Back to Dietitians
           </Button>
         </div>
@@ -460,17 +463,17 @@ export default function AdminDietitianDetailPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" onClick={() => router.push('/admin/dietitians')}>
+            <Button variant="ghost" onClick={() => router.push(team ? '/team' : '/admin/dietitians')}>
               <ArrowLeft className="h-4 w-4 mr-2" />
               Back
             </Button>
             <div>
               <h1 className="text-2xl font-bold">Dietitian Profile</h1>
-              <p className="text-gray-500">View and manage dietitian details</p>
+              <p className="text-gray-500">{team ? 'Team member profile (view only)' : 'View and manage dietitian details'}</p>
             </div>
           </div>
           <div className="flex gap-2">
-            {!isEditing ? (
+            {team ? null : !isEditing ? (
               <>
                 <Button variant="outline" onClick={handleEdit}>
                   <Edit2 className="h-4 w-4 mr-2" />
@@ -825,7 +828,7 @@ export default function AdminDietitianDetailPage() {
                         <TableRow
                           key={client._id}
                           className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
-                          onClick={() => router.push(`/admin/clients/${client._id}`)}
+                          onClick={() => router.push(`${clientBase}/${client._id}`)}
                         >
                           <TableCell>
                             <div className="flex items-center gap-3">

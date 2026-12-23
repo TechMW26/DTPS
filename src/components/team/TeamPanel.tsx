@@ -118,8 +118,9 @@ export function TeamPanel() {
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {members.map((m) => (
-                  <button key={m.id} type="button" onClick={() => setSelected(m)} aria-label={`View clients of ${m.name}`}
-                    className={`group flex items-center gap-4 rounded-2xl bg-white p-4 text-left shadow-sm ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${selected?.id === m.id ? 'ring-2 ring-emerald-400' : 'ring-gray-100 hover:ring-emerald-200'}`}>
+                  <div key={m.id} className="relative">
+                  <button type="button" onClick={() => setSelected(m)} aria-label={`View clients of ${m.name}`}
+                    className={`group flex w-full items-center gap-4 rounded-2xl bg-white p-4 pr-24 text-left shadow-sm ring-1 transition hover:-translate-y-0.5 hover:shadow-md ${selected?.id === m.id ? 'ring-2 ring-emerald-400' : 'ring-gray-100 hover:ring-emerald-200'}`}>
                     <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-100 to-teal-100 text-sm font-bold text-emerald-700">{initials(m.name)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
@@ -137,6 +138,11 @@ export function TeamPanel() {
                     </span>
                     <ChevronRight className="h-4 w-4 text-gray-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-500" />
                   </button>
+                  <Link href={`/team/${m.role === 'dietitian' ? 'dietitians' : 'health-counselors'}/${m.id}`} aria-label={`View profile of ${m.name}`} title="View profile"
+                    className="absolute right-10 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200 transition hover:bg-emerald-50">
+                    <Eye className="h-3.5 w-3.5" />View
+                  </Link>
+                  </div>
                 ))}
               </div>
             )}

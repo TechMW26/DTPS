@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import DashboardLayout from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -108,6 +108,9 @@ export default function AdminHealthCounselorDetailPage() {
   const params = useParams();
   const router = useRouter();
   const counselorId = params.counselorId as string;
+  // Opened from My Team (/team/...): same page, read only, data from the team API.
+  const team = (usePathname() || '').startsWith('/team/');
+  const [clientBase, setClientBase] = useState('/admin/clients');
 
   const [counselor, setCounselor] = useState<HealthCounselor | null>(null);
   const [clients, setClients] = useState<ClientProgress[]>([]);
@@ -128,11 +131,11 @@ export default function AdminHealthCounselorDetailPage() {
   const fetchCounselorDetails = async () => {
     try {
       setLoading(true);
-      const response = await fetch(`/api/admin/health-counselors/${counselorId}`);
+      const response = await fetch(team ? `/api/team/members/${counselorId}` : `/api/admin/health-counselors/${counselorId}`);
       if (!response.ok) throw new Error('Failed to fetch health counselor details');
 
       const data = await response.json();
-      setCounselor(data.counselor);
+      setCounselor(data.counselor); if (data.clientBase) setClientBase(data.clientBase);
       setClients(data.clients || []);
       setStats(data.stats);
     } catch (error) {
@@ -171,7 +174,7 @@ export default function AdminHealthCounselorDetailPage() {
       if (!response.ok) throw new Error('Failed to update health counselor');
 
       const data = await response.json();
-      setCounselor(data.counselor);
+      setCounselor(data.counselor); if (data.clientBase) setClientBase(data.clientBase);
       setIsEditing(false);
       toast.success('Health Counselor updated successfully');
     } catch (error) {
@@ -266,7 +269,7 @@ export default function AdminHealthCounselorDetailPage() {
         <div className="flex flex-col items-center justify-center min-h-screen">
           <AlertCircle className="h-16 w-16 text-gray-400 mb-4" />
           <h2 className="text-xl font-semibold text-gray-600">Health Counselor not found</h2>
-          <Button onClick={() => router.push('/admin/health-counselors')} className="mt-4">
+          <Button onClick={() => router.push(team ? '/team' : '/admin/health-counselors')} className="mt-4">
             Back to Health Counselors
           </Button>
         </div>
@@ -280,17 +283,17 @@ export default function AdminHealthCounselorDetailPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" onClick={() => router.push('/admin/health-counselors')}>
+            <Button variant="ghost" onClick={() => router.push(team ? '/team' : '/admin/health-counselors')}>
               <ArrowLeft className="h-4 w-4 mr-2" />
               Back
             </Button>
             <div>
               <h1 className="text-2xl font-bold">Health Counselor Profile</h1>
-              <p className="text-gray-500">View and manage health counselor details</p>
+              <p className="text-gray-500">{team ? 'Team member profile (view only)' : 'View and manage health counselor details'}</p>
             </div>
           </div>
           <div className="flex gap-2">
-            {!isEditing ? (
+            {team ? null : !isEditing ? (
               <>
                 <Button variant="outline" onClick={handleEdit}>
                   <Edit2 className="h-4 w-4 mr-2" />
@@ -571,7 +574,7 @@ export default function AdminHealthCounselorDetailPage() {
                         <TableRow
                           key={client._id}
                           className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800"
-                          onClick={() => router.push(`/admin/clients/${client._id}`)}
+                          onClick={() => router.push(`${clientBase}/${client._id}`)}
                         >
                           <TableCell>
                             <div className="flex items-center gap-3">
