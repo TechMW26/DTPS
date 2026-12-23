@@ -93,6 +93,8 @@ export default function PaymentsSection({
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const paymentLinkRequest = useRef<{ body: string; key: string } | null>(null);
+  // Direct = online Razorpay link. Manual = client already paid offline; staff records it with proof.
+  const [paymentMode, setPaymentMode] = useState<'direct' | 'manual'>('direct');
 
   // Column visibility
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>({
@@ -372,7 +374,69 @@ export default function PaymentsSection({
     setSelectedServicePlan(null);
     setSelectedPricingTier(null);
     setMaxDiscount(100);
+    setPaymentMode('direct');
     setShowModal(false);
+  };
+
+  // Manual mode: the client has already paid offline (UPI, bank, cash). Up to Rs 999 with full proof the
+  // server marks it Paid at once; otherwise it goes to admin for approval, as before.
+  const recordManualPayment = async () => {
+    const total = parseFloat(finalAmount) || 0;
+    if (total <= 0) {
+      toast.error("Enter valid amount");
+      return;
+    }
+    if (!otherPaymentPlatform) {
+      toast.error('Please select payment platform');
+      return;
+    }
+    if (otherPaymentPlatform === 'other' && !otherPaymentCustomPlatform.trim()) {
+      toast.error('Please enter the platform name');
+      return;
+    }
+    if (!otherPaymentTransactionId.trim()) {
+      toast.error('Please enter the transaction / UTR ID');
+      return;
+    }
+    if (!otherPaymentDate) {
+      toast.error('Please select payment date');
+      return;
+    }
+    setCreating(true);
+    try {
+      const formData = new FormData();
+      formData.append('clientId', client._id);
+      formData.append('platform', otherPaymentPlatform);
+      if (otherPaymentPlatform === 'other') formData.append('customPlatform', otherPaymentCustomPlatform);
+      formData.append('transactionId', otherPaymentTransactionId.trim());
+      formData.append('amount', String(total));
+      formData.append('paymentDate', otherPaymentDate);
+      formData.append('planName', planName || '');
+      formData.append('planCategory', planCategory || '');
+      formData.append('durationDays', String(Number(duration) || 0));
+      formData.append('durationLabel', durationLabel || `${duration} Days`);
+      if (notes) formData.append('notes', notes);
+      if (otherPaymentReceipt) formData.append('receiptImage', otherPaymentReceipt);
+      const response = await fetch('/api/other-platform-payments', { method: 'POST', body: formData });
+      const data = await response.json();
+      if (data.success) {
+        toast.success(data.payment?.status === 'approved'
+          ? 'Payment recorded and marked Paid (auto-approved)'
+          : 'Payment recorded and sent for admin approval');
+        resetOtherPaymentModal();
+        resetModal();
+        fetchPaymentLinks();
+        fetchOtherPlatformPayments();
+        fetchClientPurchases();
+      } else {
+        toast.error(data.error || 'Failed to record payment');
+      }
+    } catch (error) {
+      console.error('Error recording manual payment:', error);
+      toast.error('Failed to record payment');
+    } finally {
+      setCreating(false);
+    }
   };
 
   const generateLink = async () => {
@@ -388,6 +452,11 @@ export default function PaymentsSection({
 
     if (!selectedServicePlan || !selectedPricingTier) {
       toast.error("Please select a service plan and duration");
+      return;
+    }
+
+    if (paymentMode === 'manual') {
+      await recordManualPayment();
       return;
     }
 
@@ -584,6 +653,15 @@ export default function PaymentsSection({
   const [clientPurchases, setClientPurchases] = useState<any[]>([]);
   const [loadingPurchases, setLoadingPurchases] = useState(false);
   const [expectedDateError, setExpectedDateError] = useState<string | null>(null);
+
+  // Payment list: how the payment came in, and who created it.
+  const paymentModeOf = (p: any) => (p._isImportedPurchase && p._purchaseData?.otherPlatformPayment ? 'Manual' : 'Direct');
+  const createdByOf = (p: any) => {
+    if (p._isImportedPurchase && !p._purchaseData?.paymentLink && !p._purchaseData?.otherPlatformPayment) return 'Website';
+    const d = p.dietitian;
+    if (d && typeof d === 'object' && (d.firstName || d.lastName)) return `${d.firstName || ''} ${d.lastName || ''}`.trim();
+    return '\u2014';
+  };
 
   const toIdString = (value: any) => {
     if (!value) return '';
@@ -1349,6 +1427,8 @@ export default function PaymentsSection({
                 <thead className="bg-gray-50">
                   <tr className="text-left">
                     {visibleColumns.created && <th scope="col" className="p-3 font-medium text-gray-700 whitespace-nowrap">Created</th>}
+                    <th scope="col" className="p-3 font-medium text-gray-700 whitespace-nowrap">Mode</th>
+                    <th scope="col" className="p-3 font-medium text-gray-700 whitespace-nowrap">Created By</th>
                     {visibleColumns.customerName && <th scope="col" className="p-3 font-medium text-gray-700 whitespace-nowrap">Customer</th>}
                     {visibleColumns.phone && <th scope="col" className="p-3 font-medium text-gray-700 whitespace-nowrap">Phone</th>}
                     {visibleColumns.email && <th scope="col" className="p-3 font-medium text-gray-700 whitespace-nowrap">Email</th>}
@@ -1384,6 +1464,10 @@ export default function PaymentsSection({
                             )}
                           </td>
                         )}
+                        <td className="p-3 whitespace-nowrap">
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${paymentModeOf(p) === 'Manual' ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'}`}>{paymentModeOf(p)}</span>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">{createdByOf(p)}</td>
                         {visibleColumns.customerName && (
                           <td className="p-3 whitespace-nowrap font-medium">{getCustomerName(p)}</td>
                         )}
@@ -1748,7 +1832,7 @@ export default function PaymentsSection({
       {showModal && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/40 z-50">
           <div className="bg-white p-6 rounded-lg w-full max-w-2xl shadow-xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-semibold mb-4">Generate Payment Link</h2>
+            <h2 className="text-lg font-semibold mb-4">{paymentMode === 'manual' ? 'Record Manual Payment' : 'Generate Payment Link'}</h2>
 
             {/* Client info display */}
             {client && (
@@ -1759,6 +1843,20 @@ export default function PaymentsSection({
                 {client.phone && <p className="text-sm text-gray-600">{client.phone}</p>}
               </div>
             )}
+
+            {/* Payment Mode */}
+            <div className="mb-4">
+              <label className="text-xs font-medium text-gray-700">Payment Mode *</label>
+              <select
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value === 'manual' ? 'manual' : 'direct')}
+                className="w-full border p-2 rounded-lg mt-1 bg-white"
+                aria-label="Payment Mode"
+              >
+                <option value="direct">Direct (online payment link)</option>
+                <option value="manual">Manual (client already paid offline)</option>
+              </select>
+            </div>
 
             {loadingPlans ? (
               <div className="flex items-center gap-2 mb-4">
@@ -1825,8 +1923,8 @@ export default function PaymentsSection({
                   )}
                 </div>
 
-                {/* Link Expire Date - Required */}
-                <div>
+                {/* Link Expire Date - Required (online link only) */}
+                {paymentMode === 'direct' && <div>
                   <label className="text-xs font-medium text-gray-700">Link Expire Date *</label>
                   <input
                     type="date"
@@ -1840,7 +1938,7 @@ export default function PaymentsSection({
                       return tomorrow.toISOString().split('T')[0];
                     })()}
                   />
-                </div>
+                </div>}
 
                 {/* Base Amount */}
                 <div>
@@ -1908,6 +2006,71 @@ export default function PaymentsSection({
                   <p className="text-xs text-gray-500 mt-1">Edit to auto-calculate discount %</p>
                 </div>
 
+                {/* Manual mode: proof of the offline payment */}
+                {paymentMode === 'manual' && (
+                  <>
+                    <div>
+                      <label className="text-xs font-medium text-gray-700">Payment Platform *</label>
+                      <select
+                        value={otherPaymentPlatform}
+                        onChange={(e) => setOtherPaymentPlatform(e.target.value)}
+                        className="w-full border p-2 rounded-lg mt-1 bg-white"
+                        aria-label="Payment Platform"
+                      >
+                        <option value="">-- Select Platform --</option>
+                        {platformOptions.map(opt => (
+                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {otherPaymentPlatform === 'other' ? (
+                      <div>
+                        <label className="text-xs font-medium text-gray-700">Platform Name *</label>
+                        <input
+                          value={otherPaymentCustomPlatform}
+                          onChange={(e) => setOtherPaymentCustomPlatform(e.target.value)}
+                          className="w-full border p-2 rounded-lg mt-1"
+                          placeholder="e.g. BHIM"
+                        />
+                      </div>
+                    ) : <div className="hidden md:block" />}
+                    <div>
+                      <label className="text-xs font-medium text-gray-700">Transaction / UTR ID *</label>
+                      <input
+                        value={otherPaymentTransactionId}
+                        onChange={(e) => setOtherPaymentTransactionId(e.target.value)}
+                        className="w-full border p-2 rounded-lg mt-1"
+                        placeholder="e.g. 412345678901"
+                        aria-label="Transaction / UTR ID"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-gray-700">Payment Date *</label>
+                      <input
+                        type="date"
+                        value={otherPaymentDate}
+                        onChange={(e) => setOtherPaymentDate(e.target.value)}
+                        max={new Date().toISOString().split('T')[0]}
+                        className="w-full border p-2 rounded-lg mt-1"
+                        aria-label="Payment Date"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-xs font-medium text-gray-700">Payment Screenshot</label>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={(e) => setOtherPaymentReceipt(e.target.files?.[0] || null)}
+                        className="w-full border p-2 rounded-lg mt-1 text-sm"
+                        aria-label="Payment Screenshot"
+                      />
+                    </div>
+                    <p className="md:col-span-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">
+                      Up to &#8377;999 paid by UPI, GPay, PhonePe, Paytm or Bank Transfer, with transaction ID, screenshot and a payment date in the last 7 days: marked Paid automatically. Anything else goes to admin for approval.
+                    </p>
+                  </>
+                )}
+
                 {/* Notes */}
                 <div className="md:col-span-2">
                   <label className="text-xs font-medium text-gray-700">Notes</label>
@@ -1949,7 +2112,7 @@ export default function PaymentsSection({
                     Creating...
                   </>
                 ) : (
-                  'Generate Link'
+                  paymentMode === 'manual' ? 'Record Payment' : 'Generate Link'
                 )}
               </Button>
             </div>

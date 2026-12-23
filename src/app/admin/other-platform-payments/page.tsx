@@ -535,7 +535,9 @@ export default function OtherPlatformPaymentsPage() {
                                     </Button>
                                   </>
                                 )}
-                                {payment.status !== 'pending' && payment.reviewedBy && (
+                                {payment.status !== 'pending' && (payment as any).autoApproved ? (
+                                  <span className="text-xs text-emerald-700">Auto-approved (up to Rs 999, full proof)</span>
+                                ) : payment.status !== 'pending' && payment.reviewedBy && (
                                   <span className="text-xs text-muted-foreground">
                                     by {payment.reviewedBy.firstName}
                                   </span>

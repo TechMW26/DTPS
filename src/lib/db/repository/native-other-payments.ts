@@ -15,7 +15,7 @@ export async function createNativeOtherPayment(db:MongoDatabase,actorId:string,i
  if(file&&file.size){if(file.size>10*1024*1024||!['image/jpeg','image/png','image/webp','application/pdf'].includes(file.type))throw new NativeCheckoutError('Receipt must be an image or PDF up to 10 MB',400);blob=await storeNativeFile(Buffer.from(await file.arrayBuffer()),file.type);fileId=randomBytes(12).toString('hex');}
  const paymentDate=data.paymentDate?(data.paymentDate.length===10?nativeHabitDay(data.paymentDate).start:new Date(data.paymentDate)):new Date();if(!Number.isFinite(paymentDate.getTime())||paymentDate.getTime()>Date.now()+86400000)throw new NativeCheckoutError('Invalid payment date',400);
  const identity=createHash('sha256').update(data.platform+'\0'+data.transactionId.toLowerCase()).digest('hex'),ref=db.collection('otherplatformpayments').doc(identity.slice(0,24)),claim=db.collection('_nativeOtherTransactions').doc(identity);
- return db.runTransaction(async tx=>{
+ const recorded=await db.runTransaction(async tx=>{
   const refs=[db.collection('users').doc(actorId),db.collection('users').doc(data.clientId),ref,claim];if(data.paymentLinkId)refs.push(db.collection('paymentlinks').doc(data.paymentLinkId));
   const [staff,client,current,claimed,link]=await tx.getAll(...refs);
   if(!staff.exists||staff.get('status')!=='active'||!client.exists||client.get('role')!=='client'||!canStaff(staff.data()!,client.data()!,actorId))throw new NativeCheckoutError('Client access denied',403);
@@ -26,11 +26,18 @@ export async function createNativeOtherPayment(db:MongoDatabase,actorId:string,i
   if(claimed.exists||legacy.size>1)throw new NativeCheckoutError('Transaction requires reconciliation',409);
   if(data.paymentLinkId&&(!link?.exists||link.get('client')!==data.clientId||['paid','cancelled'].includes(link.get('status'))||Math.round(Number(link.get('finalAmount'))*100)!==Math.round(data.amount*100)))throw new NativeCheckoutError('Payment link amount or ownership mismatch',409);
   if(link?.exists&&link.get('currency')&&link.get('currency')!=='INR')throw new NativeCheckoutError('Offline receipt currency must match INR',409);const duration=link?.get('durationDays')??data.durationDays;if(!Number.isSafeInteger(duration)||duration<=0)throw new NativeCheckoutError('A verified plan duration is required',400);
-  const now=new Date(),payment:DocumentData={_id:ref.id,client:data.clientId,dietitian:actorId,platform:data.platform,customPlatform:data.platform==='other'?data.customPlatform:'',transactionId:data.transactionId,amount:data.amount,paymentLink:data.paymentLinkId||null,planName:link?.get('planName')||data.planName,planCategory:link?.get('planCategory')||data.planCategory,durationDays:duration,durationLabel:link?.get('duration')||data.durationLabel,paymentDate,notes:data.notes,status:'pending',createdAt:now,updatedAt:now,...(fileId?{receiptImage:'/api/receipts/'+fileId,receiptImageUrl:'/api/receipts/'+fileId,receiptImageFileId:fileId}:{})};
+  const now=new Date(),payment:DocumentData={_id:ref.id,client:data.clientId,dietitian:actorId,paymentDateGiven:!!data.paymentDate,platform:data.platform,customPlatform:data.platform==='other'?data.customPlatform:'',transactionId:data.transactionId,amount:data.amount,paymentLink:data.paymentLinkId||null,planName:link?.get('planName')||data.planName,planCategory:link?.get('planCategory')||data.planCategory,durationDays:duration,durationLabel:link?.get('duration')||data.durationLabel,paymentDate,notes:data.notes,status:'pending',createdAt:now,updatedAt:now,...(fileId?{receiptImage:'/api/receipts/'+fileId,receiptImageUrl:'/api/receipts/'+fileId,receiptImageFileId:fileId}:{})};
   tx.create(ref,payment);tx.create(claim,{paymentId:ref.id,clientId:data.clientId,createdAt:now});
   if(fileId&&file&&blob){tx.create(db.collection('receipts.files').doc(fileId),{_id:fileId,length:file.size,filename:file.name,contentType:file.type,metadata:{clientId:data.clientId,uploadedBy:actorId,originalName:file.name},uploadDate:now});tx.create(db.collection('_mediaAssets').doc(createHash('sha256').update('receipts.files\0'+fileId).digest('hex')),{sourceCollection:'receipts.files',sourceId:fileId,blob,verification:'sha256-readback',mimeType:file.type,originalName:file.name});}
   return payment;
  });
+ // Up to Rs 999 with full proof: approve now, exactly as an admin would. If anything needs a human (proof missing,
+ // amount above the limit, link mismatch), it simply stays pending for admin approval.
+ if(recorded.status==='pending'&&manualAutoApprovable(recorded)){
+  try{return await settleNativeOtherPayment(db,String(recorded._id),'approved',`Auto-approved: manual payment up to Rs ${MANUAL_AUTO_APPROVE_LIMIT} with full proof`,'system');}
+  catch(error){if(!(error instanceof NativeCheckoutError))console.error('[manual-auto-approve]',error);}
+ }
+ return recorded;
 }
 export async function listNativeOtherPayments(db:MongoDatabase,actorId:string,params:URLSearchParams){
  const actor=await nativeFinanceActor(db,actorId);let query:Query=db.collection('otherplatformpayments');const clientId=params.get('clientId'),status=params.get('status');
@@ -46,13 +53,28 @@ export async function readNativeOtherPayment(db:MongoDatabase,actorId:string,id:
 }
 export async function reviewNativeOtherPayment(db:MongoDatabase,actorId:string,id:string,input:unknown){
  if(!valid(id))throw new NativeCheckoutError('Invalid payment ID',400);const parsed=z.object({status:z.enum(['approved','rejected']),reviewNotes:z.string().max(2000).default('')}).safeParse(input);if(!parsed.success)throw new NativeCheckoutError('Invalid review',400);
+ return settleNativeOtherPayment(db,id,parsed.data.status,parsed.data.reviewNotes,actorId);
+}
+// Manual (offline) payments up to this amount are approved automatically when the full proof is given.
+export const MANUAL_AUTO_APPROVE_LIMIT=999;
+const AUTO_PLATFORMS=['upi','gpay','phonepe','paytm','bank_transfer'];
+/** Full proof for auto-approval: digital platform, receipt file, a real transaction ID and a payment date from the last 7 days. */
+export function manualAutoApprovable(row:DocumentData){
+ const paise=Math.round(Number(row.amount)*100),date=row.paymentDate instanceof Date?row.paymentDate.getTime():new Date(row.paymentDate).getTime();
+ return paise>0&&paise<=MANUAL_AUTO_APPROVE_LIMIT*100&&AUTO_PLATFORMS.includes(row.platform)&&typeof row.receiptImageFileId==='string'&&row.receiptImageFileId.length>0
+  &&typeof row.transactionId==='string'&&row.transactionId.trim().length>=6&&row.paymentDateGiven===true&&Number.isFinite(date)&&date<=Date.now()+86400000&&date>=Date.now()-7*86400000;
+}
+/** Approve or reject a manual payment. reviewerId 'system' = the automatic rule above; anyone else must be an active admin. */
+async function settleNativeOtherPayment(db:MongoDatabase,id:string,status:'approved'|'rejected',reviewNotes:string,reviewerId:string){
+ const auto=reviewerId==='system';
  return db.runTransaction(async tx=>{
-  const ref=db.collection('otherplatformpayments').doc(id),[actor,row]=await tx.getAll(db.collection('users').doc(actorId),ref);
-  if(!actor.exists||actor.get('role')!=='admin'||actor.get('status')!=='active')throw new NativeCheckoutError('Admin access required',403);
+  const ref=db.collection('otherplatformpayments').doc(id),[actor,row]=auto?[null,await tx.get(ref)]:await tx.getAll(db.collection('users').doc(reviewerId),ref);
+  if(!auto&&(!actor?.exists||actor.get('role')!=='admin'||actor.get('status')!=='active'))throw new NativeCheckoutError('Admin access required',403);
   if(!row.exists||row.get('deletedAt'))throw new NativeCheckoutError('Payment not found',404);const data=nativeDates(row.data()!);
-  if(data.status===parsed.data.status)return {...data,_id:id};if(data.status!=='pending')throw new NativeCheckoutError('Payment already reviewed',409);
-  const now=new Date(),patch={status:parsed.data.status,reviewNotes:parsed.data.reviewNotes,reviewedBy:actorId,reviewedAt:now,updatedAt:now};
-  if(parsed.data.status==='approved'){
+  if(data.status===status)return {...data,_id:id};if(data.status!=='pending')throw new NativeCheckoutError('Payment already reviewed',409);
+  if(auto&&(status!=='approved'||!manualAutoApprovable(data)))throw new NativeCheckoutError('Payment needs admin approval',409);
+  const now=new Date(),patch={status,reviewNotes,reviewedBy:reviewerId,reviewedAt:now,updatedAt:now,...(auto?{autoApproved:true}:{})};
+  if(status==='approved'){
    const linkRef=valid(data.paymentLink)?db.collection('paymentlinks').doc(data.paymentLink):null,link=linkRef?await tx.get(linkRef):null;
    if(link&&(!link.exists||link.get('client')!==data.client||['paid','cancelled'].includes(link.get('status'))||Math.round(Number(link.get('finalAmount'))*100)!==Math.round(data.amount*100)))throw new NativeCheckoutError('Payment link requires reconciliation before approval',409);
    const clauses=[Filter.where('otherPlatformPayment','==',id)];if(linkRef)clauses.push(Filter.where('paymentLink','==',linkRef.id));
