@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {Filter,type MongoDatabase,type DocumentData} from '@/lib/db/mongo-types';
 import {NativeDirectoryError,nativeDirectoryStatuses} from './native-client-directory';
 import {nativeDates} from './native-plan-editor';
+import {readNativeProfessionalDetail} from './native-admin-professional-detail';
 import {POSITION_LABEL,TEAM_POSITIONS,isTeamPosition,teamBelow,teamScopeOf,wouldCreateLoop,type StaffNode} from '@/lib/team/hierarchy';
 
 // Team panel data: who is in my team, their client counts, and the admin setting of
@@ -131,4 +132,13 @@ export async function writeNativeTeamPlacement(db:MongoDatabase,adminId:string,i
   tx.create(db.collection('activitylogs').doc(eventId),{_id:eventId,userId:adminId,userRole:admin.role,action:'Updated team position',actionType:'update',category:'team_hierarchy',targetUserId:userId,description:'Team position or reports-to changed',before,after:{position,reportsTo},createdAt:now});
   return {position,reportsTo};
  });
+}
+
+/** A team member's profile page, the same data the admin sees on the Dietitian / Health Counselor page. Read only. */
+export async function nativeTeamMemberProfile(db:MongoDatabase,actorId:string,memberId:string){
+ const scope=await nativeTeamScope(db,actorId),member=scope.staff.find(s=>s.id===memberId);
+ if(!ID.test(memberId)||!member||!scope.memberIds.includes(memberId))throw new NativeDirectoryError('This person is not in your team',403);
+ const detail=await readNativeProfessionalDetail(db,actorId,memberId,member.role==='health_counselor',true);
+ const clientBase=scope.canEdit?(scope.actor.role==='dietitian'?'/dietician/clients':'/health-counselor/clients'):'/team/clients';
+ return {...detail,clientBase};
 }
