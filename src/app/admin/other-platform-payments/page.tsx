@@ -104,6 +104,7 @@ interface OtherPlatformPayment {
   };
   reviewedAt?: string;
   reviewNotes?: string;
+  autoApproved?: boolean;
   paymentDate: string;
   notes?: string;
   createdAt: string;
@@ -426,6 +427,7 @@ export default function OtherPlatformPaymentsPage() {
                       <TableHeader>
                         <TableRow>
                           <TableHead>Client</TableHead>
+                          <TableHead>Created By</TableHead>
                           <TableHead>Plan Details</TableHead>
                           <TableHead>Platform</TableHead>
                           <TableHead>Amount</TableHead>
@@ -464,6 +466,11 @@ export default function OtherPlatformPaymentsPage() {
                                   </p>
                                 </div>
                               </div>
+                            </TableCell>
+                            <TableCell className="text-sm whitespace-nowrap">
+                              {payment.dietitian?.firstName || payment.dietitian?.lastName
+                                ? `${payment.dietitian.firstName || ''} ${payment.dietitian.lastName || ''}`.trim()
+                                : payment.platform === 'website' ? 'Website' : '\u2014'}
                             </TableCell>
                             <TableCell>
                               <div>
@@ -535,8 +542,8 @@ export default function OtherPlatformPaymentsPage() {
                                     </Button>
                                   </>
                                 )}
-                                {payment.status !== 'pending' && (payment as any).autoApproved ? (
-                                  <span className="text-xs text-emerald-700">Auto-approved (up to Rs 999, full proof)</span>
+                                {payment.status !== 'pending' && payment.autoApproved ? (
+                                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200" title="Manual payment up to Rs 999 with full proof">Auto-approved</span>
                                 ) : payment.status !== 'pending' && payment.reviewedBy && (
                                   <span className="text-xs text-muted-foreground">
                                     by {payment.reviewedBy.firstName}
