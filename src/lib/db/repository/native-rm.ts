@@ -145,6 +145,9 @@ const diffList=(label:string,before:unknown,after:unknown,name:(id:unknown)=>str
  return parts.length?parts.join('; '):null;
 };
 
+// Older records keep some lists as a map ({0:..,1:..}) or a single id instead of an array.
+const list=(v:unknown):any[]=>Array.isArray(v)?v:typeof v==='string'?[v]:v&&typeof v==='object'&&!(v instanceof Date)?Object.values(v):[];
+
 /** Full journey of one client for their RM (or an admin). View only. */
 export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:string){
  const actor=await activeUser(db,actorId);
@@ -164,13 +167,13 @@ export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:s
  ]);
  const rows=(snap:{docs:DocumentSnapshot[]})=>snap.docs.map(d=>({...nativeDates(d.data()||{}),_id:d.id}) as DocumentData);
  const changes=rows(outbox),activity=rows(logs),planRows=rows(plans),historyRows=rows(histories),noteRows=await Promise.all(rows(notes).map(n=>hydrateNativeDocument(n))),taskRows=rows(tasks),payRows=(payments.get(clientId)||[]);
- const ids=new Set<unknown>([client.assignedDietitian,...(client.assignedDietitians||[]),client.assignedHealthCounselor,...(client.assignedHealthCounselors||[]),client.assignedRm,client.rmAssignedBy,client.createdBy?.userId]);
- for(const c of changes){ids.add(c.actorId);for(const side of [c.before,c.after])for(const k of ['assignedDietitian','assignedHealthCounselor'])ids.add(side?.[k]);for(const side of [c.before,c.after])for(const k of ['assignedDietitians','assignedHealthCounselors'])for(const v of side?.[k]||[])ids.add(v);}
+ const ids=new Set<unknown>([client.assignedDietitian,...list(client.assignedDietitians),client.assignedHealthCounselor,...list(client.assignedHealthCounselors),client.assignedRm,client.rmAssignedBy,client.createdBy?.userId]);
+ for(const c of changes){ids.add(c.actorId);for(const side of [c.before,c.after])for(const k of ['assignedDietitian','assignedHealthCounselor'])ids.add(side?.[k]);for(const side of [c.before,c.after])for(const k of ['assignedDietitians','assignedHealthCounselors'])for(const v of list(side?.[k]))ids.add(v);}
  for(const a of activity){ids.add(a.userId);ids.add(a.before?.assignedRm);ids.add(a.after?.assignedRm);}
- for(const p of planRows){ids.add(p.dietitianId);ids.add(p.deletedBy);for(const e of p.lifecycleAudit||[])ids.add(e?.by);}
+ for(const p of planRows){ids.add(p.dietitianId);ids.add(p.deletedBy);for(const e of list(p.lifecycleAudit))ids.add(e?.by);}
  for(const n of noteRows)ids.add(n.createdBy);
  for(const t of taskRows){ids.add(t.createdBy);ids.add(t.dietitian);ids.add(t.assignedBy);}
- for(const e of nativeDates(client.holdStatusHistory||[]))ids.add(e?.performedBy);
+ for(const e of nativeDates(list(client.holdStatusHistory)))ids.add(e?.performedBy);
  const people=await names(db,ids);
  const name=(id:unknown)=>people.get(String(id||''))?.name||'Unknown';
  const by=(id:unknown,fallbackName?:unknown,fallbackRole?:unknown)=>{const p=people.get(String(id||''));if(p)return {name:p.name,role:ROLE_LABEL[p.role]||p.role};return fallbackName?{name:String(fallbackName),role:ROLE_LABEL[String(fallbackRole||'')]||String(fallbackRole||'')}:null;};
@@ -204,14 +207,14 @@ export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:s
  const planList=planRows.sort((x,y)=>(iso(x.createdAt)||'').localeCompare(iso(y.createdAt)||'')).map(p=>{
   const label=String(p.name||'Diet plan');
   push(p.createdAt,'plan',`Diet plan created: ${label}`,[p.isExtendedPlan?'Extension plan':'',p.startDate?`${iso(p.startDate)?.slice(0,10)} to ${iso(p.endDate)?.slice(0,10)}`:''].filter(Boolean).join(' \u00b7 '),by(p.dietitianId));
-  for(const e of p.lifecycleAudit||[]){
+  for(const e of list(p.lifecycleAudit)){
    const action=String(e?.action||'');
    if(action==='publish'||action==='republish')push(e.at,'plan',`${action==='publish'?'Plan published':'Plan republished'}: ${label}`,null,by(e.by));
    else if(action==='status_change')push(e.at,'plan',`Plan status changed: ${label}`,`${e.fromStatus||'?'} -> ${e.toStatus||'?'}${e.reason?` (${e.reason})`:''}`,by(e.by));
    else if(action==='soft_delete')push(e.at,'plan',`Plan deleted: ${label}`,e.reason||null,by(e.by));
   }
-  if(!(p.lifecycleAudit||[]).some((e:DocumentData)=>e?.action==='publish')&&p.firstPublishedAt)push(p.firstPublishedAt,'plan',`Plan published: ${label}`,null,by(p.dietitianId));
-  if(p.isDeleted&&!(p.lifecycleAudit||[]).some((e:DocumentData)=>e?.action==='soft_delete'))push(p.deletedAt||p.updatedAt,'plan',`Plan deleted: ${label}`,p.deletionReason||null,by(p.deletedBy));
+  if(!list(p.lifecycleAudit).some((e:DocumentData)=>e?.action==='publish')&&p.firstPublishedAt)push(p.firstPublishedAt,'plan',`Plan published: ${label}`,null,by(p.dietitianId));
+  if(p.isDeleted&&!list(p.lifecycleAudit).some((e:DocumentData)=>e?.action==='soft_delete'))push(p.deletedAt||p.updatedAt,'plan',`Plan deleted: ${label}`,p.deletionReason||null,by(p.deletedBy));
   return {_id:p._id,name:label,status:p.isDeleted?'deleted':String(p.status||''),phase:p.phaseNumber||null,start:iso(p.startDate),end:iso(p.endDate),createdAt:iso(p.createdAt),firstPublishedAt:iso(p.firstPublishedAt),lastPublishedAt:iso(p.lastPublishedAt),republishCount:Number(p.republishCount||0),updatedAt:iso(p.updatedAt),isExtendedPlan:!!p.isExtendedPlan,frozenDays:Number(p.freezedDays||0),freezeCount:Number(p.totalFreezeCount||0),deletedAt:iso(p.deletedAt),deletionReason:p.deletionReason||null,dietitian:p.dietitianId?name(p.dietitianId):null};
  });
  for(const h of historyRows){
@@ -226,8 +229,8 @@ export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:s
  });
 
  // Hold / freeze and status changes.
- for(const e of nativeDates(client.holdStatusHistory||[]))push(e?.timestamp,'hold',e?.action==='hold'?'Plan put on hold':'Plan resumed',[e?.reason?`Reason: ${e.reason}`:'',e?.holdDurationMs?`Held for ${Math.round(Number(e.holdDurationMs)/86400000)} day(s)`:''].filter(Boolean).join(' \u00b7 ')||null,by(e?.performedBy,e?.performedByName,e?.performedByRole));
- for(const e of nativeDates(client.clientStatusHistory||[]))if(e?.newStatus&&e?.previousStatus!==e?.newStatus)push(e.timestamp,'status',`Status: ${e.previousStatus||'new'} -> ${e.newStatus}`,e.trigger&&e.trigger!=='auto'?String(e.trigger):null,null);
+ for(const e of nativeDates(list(client.holdStatusHistory)))push(e?.timestamp,'hold',e?.action==='hold'?'Plan put on hold':'Plan resumed',[e?.reason?`Reason: ${e.reason}`:'',e?.holdDurationMs?`Held for ${Math.round(Number(e.holdDurationMs)/86400000)} day(s)`:''].filter(Boolean).join(' \u00b7 ')||null,by(e?.performedBy,e?.performedByName,e?.performedByRole));
+ for(const e of nativeDates(list(client.clientStatusHistory)))if(e?.newStatus&&e?.previousStatus!==e?.newStatus)push(e.timestamp,'status',`Status: ${e.previousStatus||'new'} -> ${e.newStatus}`,e.trigger&&e.trigger!=='auto'?String(e.trigger):null,null);
 
  // Notes and follow-ups.
  const noteList=noteRows.map(n=>{push(n.createdAt,'note',`Note added${n.topicType?` (${n.topicType})`:''}`,String(n.content||'').slice(0,280),by(n.createdBy));return {_id:n._id,topic:String(n.topicType||'General'),content:String(n.content||''),createdAt:iso(n.createdAt),by:by(n.createdBy)};}).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
@@ -246,9 +249,9 @@ export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:s
   team:{
    originalHealthCounselor:firstHc?name(firstHc):null,
    healthCounselor:client.assignedHealthCounselor?name(client.assignedHealthCounselor):null,
-   secondaryHealthCounselors:(client.assignedHealthCounselors||[]).map(name),
+   secondaryHealthCounselors:list(client.assignedHealthCounselors).map(name),
    dietitian:client.assignedDietitian?name(client.assignedDietitian):null,
-   secondaryDietitians:(client.assignedDietitians||[]).filter((v:unknown)=>v!==client.assignedDietitian).map(name),
+   secondaryDietitians:list(client.assignedDietitians).filter((v:unknown)=>v!==client.assignedDietitian).map(name),
    dietitianAssignedAt:firstDt?iso(firstDt.createdAt):null,
    rm:client.assignedRm?name(client.assignedRm):null,rmAssignedAt:iso(client.rmAssignedAt),
   },
