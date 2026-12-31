@@ -150,7 +150,7 @@ function AdminAllClientsContent() {
     const assigned = searchParams?.get('assigned');
     return { ...EMPTY_ALL_CLIENT_FILTERS, ...(assigned === 'true' || assigned === 'false' ? { assignment: assigned } : {}) };
   });
-  const { search: searchTerm, status: filterStatus, assignment: filterAssigned, dateFrom: filterDateFrom, dateTo: filterDateTo, dietitian: filterDietitianId, healthCounselor: filterHealthCounselorId, onboarding: filterOnboarding } = filters;
+  const { search: searchTerm, status: filterStatus, assignment: filterAssigned, dateFrom: filterDateFrom, dateTo: filterDateTo, dietitian: filterDietitianId, dietitianType: filterDietitianType, healthCounselor: filterHealthCounselorId, onboarding: filterOnboarding } = filters;
   const [loadError, setLoadError] = useState(false);
   const clientRequest = useRef<AbortController | null>(null);
   const [stats, setStats] = useState({ total: 0, assigned: 0, unassigned: 0 });
@@ -220,7 +220,7 @@ function AdminAllClientsContent() {
       if (filterAssigned !== 'all') params.append('assigned', filterAssigned);
       if (filterDateFrom) params.append('dateFrom', filterDateFrom);
       if (filterDateTo) params.append('dateTo', filterDateTo);
-      if (filterDietitianId !== 'all') params.append('dietitianId', filterDietitianId);
+      if (filterDietitianId !== 'all') { params.append('dietitianId', filterDietitianId); params.append('dietitianType', filterDietitianType); }
       if (filterHealthCounselorId !== 'all') params.append('healthCounselorId', filterHealthCounselorId);
       if (filterOnboarding !== 'all') params.append('onboarding', filterOnboarding);
       params.append('page', resetPage ? '1' : String(currentPage));
@@ -254,7 +254,7 @@ function AdminAllClientsContent() {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [searchTerm, debouncedSearchTerm, filterStatus, filterAssigned, filterDateFrom, filterDateTo, filterDietitianId, filterHealthCounselorId, filterOnboarding, currentPage, pageSize]);
+  }, [searchTerm, debouncedSearchTerm, filterStatus, filterAssigned, filterDateFrom, filterDateTo, filterDietitianId, filterDietitianType, filterHealthCounselorId, filterOnboarding, currentPage, pageSize]);
 
   // Initial load
   useEffect(() => {

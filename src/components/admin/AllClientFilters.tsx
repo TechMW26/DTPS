@@ -13,12 +13,14 @@ export interface AllClientFilterValues {
   onboarding: string;
   status: string;
   dietitian: string;
+  /** Which link to the chosen dietitian counts, same choice as the Clients report: primary, secondary or both. */
+  dietitianType: string;
   healthCounselor: string;
   dateFrom: string;
   dateTo: string;
 }
 export const EMPTY_ALL_CLIENT_FILTERS: AllClientFilterValues = {
-  search: '', assignment: 'all', onboarding: 'all', status: 'all', dietitian: 'all', healthCounselor: 'all', dateFrom: '', dateTo: '',
+  search: '', assignment: 'all', onboarding: 'all', status: 'all', dietitian: 'all', dietitianType: 'primary', healthCounselor: 'all', dateFrom: '', dateTo: '',
 };
 interface StaffOption { _id: string; firstName: string; lastName: string }
 interface Props {
@@ -33,6 +35,8 @@ interface Props {
 const assignments = [['all', 'All clients'], ['true', 'Assigned'], ['false', 'Unassigned']];
 const statuses = [['all', 'All statuses'], ['lead', 'Lead'], ['active', 'Active'], ['inactive', 'Inactive'], ['hold', 'On hold']];
 const onboarding = [['all', 'All onboarding'], ['done', 'Completed'], ['pending', 'Pending']];
+const dietitianTypes = [['primary', 'Primary dietitian'], ['secondary', 'Secondary dietitian'], ['both', 'Primary + secondary']];
+const dietitianLabel = (type: string) => type === 'secondary' ? 'Secondary dietitian' : type === 'both' ? 'Dietitian (primary or secondary)' : 'Primary dietitian';
 const staffOptions = (staff: StaffOption[]) => [...staff].sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`)).map(person => [person._id, `${person.firstName} ${person.lastName}`.trim()]);
 const readableDate = (date: string) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
 
@@ -49,7 +53,7 @@ export function AllClientFilters({ value, onChange, dietitians, healthCounselors
   if (value.search.trim()) active.push({ key: 'search', text: `Search: ${value.search.trim()}` });
   for (const [key, label, options] of [
     ['assignment', 'Assignment', assignments], ['status', 'Status', statuses], ['onboarding', 'Onboarding', onboarding],
-    ['dietitian', 'Dietitian', dietitianOptions], ['healthCounselor', 'Counselor', counselorOptions],
+    ['dietitian', dietitianLabel(value.dietitianType), dietitianOptions], ['healthCounselor', 'Counselor', counselorOptions],
   ] as const) {
     if (value[key] !== 'all') active.push({ key, text: `${label}: ${options.find(option => option[0] === value[key])?.[1] || 'Selected staff member'}` });
   }
@@ -57,7 +61,7 @@ export function AllClientFilters({ value, onChange, dietitians, healthCounselors
   if (value.dateTo) active.push({ key: 'dateTo', text: `Joined to: ${readableDate(value.dateTo)}` });
   const extraCount = active.filter(item => ['dietitian', 'healthCounselor', 'onboarding', 'dateFrom', 'dateTo'].includes(item.key)).length;
 
-  const select = (key: 'assignment' | 'status' | 'dietitian' | 'healthCounselor' | 'onboarding', label: string, options: string[][]) => (
+  const select = (key: 'assignment' | 'status' | 'dietitian' | 'dietitianType' | 'healthCounselor' | 'onboarding', label: string, options: string[][]) => (
     <div className="user-filter-field">
       <label htmlFor={`${id}-${key}`}>{label}</label>
       <Select value={value[key]} onValueChange={next => update(key, next)}>
@@ -90,7 +94,8 @@ export function AllClientFilters({ value, onChange, dietitians, healthCounselors
       </div>
       <div id={`${id}-advanced`} hidden={!expanded} className="user-filter-advanced all-client-filter-advanced">
         <fieldset><legend>Care team</legend><div className="user-filter-pair">
-          {select('dietitian', 'Primary dietitian', dietitianOptions)}
+          {select('dietitianType', 'Dietitian type', dietitianTypes)}
+          {select('dietitian', dietitianLabel(value.dietitianType), dietitianOptions)}
           {select('healthCounselor', 'Primary health counselor', counselorOptions)}
         </div></fieldset>
         <fieldset><legend>Getting started</legend>{select('onboarding', 'Onboarding', onboarding)}</fieldset>

@@ -45,19 +45,27 @@ function adminClientSummary(db:MongoDatabase){
  const value=db.collection('users').where('role','==','client').select('assignedDietitian','assignedDietitians').get().then(all=>({total:all.size,assigned:all.docs.reduce((n,d)=>n+Number(assigned(d.data())),0)}));
  summaryCache={db,expires:now+20_000,value};value.catch(()=>{if(summaryCache?.value===value)summaryCache=undefined;});return value;
 }
+// Same rule as the Clients report: primary = assignedDietitian; secondary = in assignedDietitians but not the primary; both = either.
+// Anything else (or missing) keeps the old meaning, both, so other callers see no change.
+// Secondary also drops clients whose primary is this dietitian; that check runs on the loaded rows (see secondaryOnly).
+export function dietitianScope(query:MongoTypes.Query,dt:string,type:string|null):MongoTypes.Query{
+ if(type==='primary')return query.where('assignedDietitian','==',dt);
+ if(type==='secondary')return query.where('assignedDietitians','array-contains',dt);
+ return query.where(Filter.or(Filter.where('assignedDietitian','==',dt),Filter.where('assignedDietitians','array-contains',dt)));
+}
 export async function listNativeAdminClients(db:MongoDatabase,params:URLSearchParams){
  const page=integer(params.get('page'),1,100000),limit=integer(params.get('limit'),20,100),search=(params.get('search')||'').trim().toLowerCase(),status=params.get('status')||'',assignment=params.get('assigned')||'',onboarding=params.get('onboarding')||'';
  const from=dateBoundary(params.get('dateFrom')),to=dateBoundary(params.get('dateTo'),true);if(from&&to&&from>to)throw new NativeDirectoryError('Start date must not exceed end date');
  const dt=params.get('dietitianId'),hc=params.get('healthCounselorId');for(const id of [dt,hc])if(id&&!/^[a-f0-9]{24}$/i.test(id))throw new NativeDirectoryError('Invalid staff ID');
  let query:MongoTypes.Query=db.collection('users').where('role','==','client');if(from)query=query.where('createdAt','>=',from);if(to)query=query.where('createdAt','<=',to);// A staff member's clients are primary and secondary assignments, exactly as on their own My Clients page.
- if(dt)query=query.where(Filter.or(Filter.where('assignedDietitian','==',dt),Filter.where('assignedDietitians','array-contains',dt)));if(hc)query=query.where(Filter.or(Filter.where('assignedHealthCounselor','==',hc),Filter.where('assignedHealthCounselors','array-contains',hc)));if(onboarding==='done')query=query.where('onboardingCompleted','==',true);
+ const secondaryOnly=!!dt&&params.get('dietitianType')==='secondary';if(dt)query=dietitianScope(query,dt,params.get('dietitianType'));if(hc)query=query.where(Filter.or(Filter.where('assignedHealthCounselor','==',hc),Filter.where('assignedHealthCounselors','array-contains',hc)));if(onboarding==='done')query=query.where('onboardingCompleted','==',true);
  const summary=await adminClientSummary(db);
  let ids:string[],total:number;let pageProfiles:DocumentData[]|undefined;let filteredStatuses:Map<string,unknown>|undefined;
- if(!search&&!status&&!assignment&&onboarding!=='pending'){
+ if(!search&&!status&&!assignment&&onboarding!=='pending'&&!secondaryOnly){
   const [count,docs]=await Promise.all([query.count().get(),query.orderBy('createdAt','desc').offset((page-1)*limit).limit(limit).select(...directoryFields).get()]);total=count.data().count;ids=docs.docs.map(d=>d.id);pageProfiles=docs.docs.map(d=>nativeDirectoryProfile(d.id,d.data()));
  }else{
   const candidate=await query.select(...filterFields).get();let rows:DocumentData[]=candidate.docs.map(d=>({_id:d.id,...nativeDates(d.data())}));
-  rows=rows.filter(d=>{if(assignment==='true'&&!assigned(d)||assignment==='false'&&assigned(d))return false;if(onboarding==='pending'&&d.onboardingCompleted===true)return false;if(!search)return true;const digits=search.replace(/\D/g,'');return ['firstName','lastName','email','phone','clientId'].some(k=>String(d[k]||'').toLowerCase().includes(search))||`${d.firstName||''} ${d.lastName||''}`.toLowerCase().includes(search)||`${d.lastName||''} ${d.firstName||''}`.toLowerCase().includes(search)||(digits.length>=6&&String(d.phone||'').replace(/\D/g,'').includes(digits));});
+  rows=rows.filter(d=>{if(secondaryOnly&&String(d.assignedDietitian||'')===dt)return false;if(assignment==='true'&&!assigned(d)||assignment==='false'&&assigned(d))return false;if(onboarding==='pending'&&d.onboardingCompleted===true)return false;if(!search)return true;const digits=search.replace(/\D/g,'');return ['firstName','lastName','email','phone','clientId'].some(k=>String(d[k]||'').toLowerCase().includes(search))||`${d.firstName||''} ${d.lastName||''}`.toLowerCase().includes(search)||`${d.lastName||''} ${d.firstName||''}`.toLowerCase().includes(search)||(digits.length>=6&&String(d.phone||'').replace(/\D/g,'').includes(digits));});
   if(status){rows=await nativeDirectoryStatuses(db,rows);filteredStatuses=new Map(rows.map(d=>[d._id,d.clientStatus]));rows=rows.filter(d=>d.clientStatus===status);}
   rows.sort((a,b)=>new Date(b.createdAt||0).getTime()-new Date(a.createdAt||0).getTime()||a._id.localeCompare(b._id));total=rows.length;ids=rows.slice((page-1)*limit,page*limit).map(d=>d._id);
  }
