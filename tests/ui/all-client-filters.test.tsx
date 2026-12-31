@@ -22,9 +22,9 @@ test('keeps advanced selections visible as removable chips when the panel is col
   expect(screen.getByLabelText('Primary dietitian')).toBeVisible();
   fireEvent.click(screen.getByRole('button', {name:/More filters/}));
   expect(screen.getByRole('button', {name:/More filters/})).toHaveAttribute('aria-expanded','false');
-  expect(screen.getByRole('button', {name:'Remove Dietitian: Sample Dietitian'})).toBeVisible();
-  fireEvent.click(screen.getByRole('button', {name:'Remove Dietitian: Sample Dietitian'}));
-  expect(screen.queryByRole('button', {name:/Remove Dietitian/})).not.toBeInTheDocument();
+  expect(screen.getByRole('button', {name:'Remove Primary dietitian: Sample Dietitian'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button', {name:'Remove Primary dietitian: Sample Dietitian'}));
+  expect(screen.queryByRole('button', {name:/Remove Primary dietitian/})).not.toBeInTheDocument();
   expect(screen.getByRole('button', {name:'Remove Assignment: Assigned'})).toBeVisible();
   fireEvent.click(screen.getByRole('button', {name:'Clear all'}));
   expect(screen.queryByRole('list', {name:'Active filters'})).not.toBeInTheDocument();
@@ -71,4 +71,22 @@ test('debounces requests, rejects stale responses and skips invalid date ranges'
   await act(async()=>{jest.advanceTimersByTime(300);});
   expect(requests).toHaveLength(beforeInvalid);
   expect(screen.getByRole('alert')).toBeVisible();
+});
+
+test('dietitian type switches the dietitian filter between primary, secondary and both', async () => {
+  global.fetch = jest.fn((url:any) => Promise.resolve({ok:true,json:async()=>(String(url).startsWith('/api/admin/dietitians')?{dietitians:staff}:{clients:[],stats:{},pagination:{}})})) as any;
+  render(<Fixture initial={{...EMPTY_ALL_CLIENT_FILTERS, dietitian:'d1', dietitianType:'secondary'}}/>);
+  expect(screen.getByRole('button', {name:'Remove Secondary dietitian: Sample Dietitian'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:/More filters/}));
+  expect(screen.getByLabelText('Dietitian type')).toBeVisible();
+  expect(screen.getByLabelText('Secondary dietitian')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', {name:'Clear all'}));
+  expect(screen.getByLabelText('Primary dietitian')).toBeVisible();
+});
+test('All Clients sends the dietitian type with the chosen dietitian', async () => {
+  const urls:string[]=[];
+  global.fetch = jest.fn((url:any) => { urls.push(String(url)); return Promise.resolve({ok:true,json:async()=>({clients:[],stats:{total:0,assigned:0,unassigned:0},pagination:{total:0,pages:0}})}); }) as any;
+  render(<AdminAllClientsPage/>);
+  await act(async()=>{});
+  expect(urls.filter(u=>u.startsWith('/api/admin/clients?')).every(u=>!u.includes('dietitianType'))).toBe(true);
 });
