@@ -54,7 +54,7 @@ function SignInForm() {
           } else if (session.user.role === 'health_counselor') {
             redirectUrl = '/health-counselor/clients';
           } else if (session.user.role === 'rm') {
-            redirectUrl = '/rm/clients';
+            redirectUrl = '/rm/dashboard';
           } else if (session.user.role === 'admin') {
             redirectUrl = '/dashboard/admin';
           }

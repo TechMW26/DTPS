@@ -200,13 +200,50 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
           },
         ];
       case UserRole.RM:
-        // Relationship Managers: view-only journey of their assigned clients
+        // Relationship Managers: the same sections as a health counselor, view only, for the clients assigned to them.
+        // No booking: appointments, recipes and chats are read only.
         return [
+          {
+            href: '/rm/dashboard',
+            label: 'Dashboard',
+            icon: BarChart3,
+            description: 'Overview of your clients'
+          },
           {
             href: '/rm/clients',
             label: 'My Clients',
             icon: HeartHandshake,
             description: 'Journey of the clients assigned to you'
+          },
+          {
+            href: '/rm/recipes',
+            label: 'Recipes',
+            icon: ChefHat,
+            description: 'View recipe database'
+          },
+          {
+            href: '/rm/appointments',
+            label: 'Appointments',
+            icon: Calendar,
+            description: 'Appointments of your clients (view only)'
+          },
+          {
+            href: '/rm/messages',
+            label: 'Messages',
+            icon: MessageCircle,
+            description: 'Read chats of your clients (view only)'
+          },
+          {
+            href: '/profile',
+            label: 'Profile',
+            icon: User,
+            description: 'View your profile'
+          },
+          {
+            href: '/settings',
+            label: 'Settings',
+            icon: Settings,
+            description: 'Account settings'
           },
         ];
       case UserRole.CLIENT:
@@ -543,7 +580,7 @@ export default function Sidebar({ className, isDarkMode = false }: SidebarProps)
     : session?.user?.role === UserRole.CLIENT
       ? '/client-dashboard'
       : session?.user?.role === UserRole.RM
-        ? '/rm/clients'
+        ? '/rm/dashboard'
         : '/dashboard/dietitian';
 
   return (

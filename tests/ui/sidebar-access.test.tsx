@@ -31,3 +31,14 @@ test('a restricted admin only sees the sections their role can view', () => {
   expect(screen.getByText('Content Management')).toBeInTheDocument(); // folder stays: its children are viewable
   for (const label of ['Recipes', 'User Payments', 'Leads', 'Roles & Access', 'Permissions', 'DTPSecommerce', 'Book Appointment']) expect(screen.queryByText(label)).toBeNull();
 });
+
+test('an RM sees the health counselor sections, view only, and no booking', () => {
+  session = {user: {id: 'r', role: 'rm', firstName: 'R', lastName: 'M'}};
+  render(<Sidebar />);
+  const links = screen.getAllByRole('link').map(a => a.getAttribute('href'));
+  for (const href of ['/rm/clients', '/rm/recipes', '/rm/appointments', '/rm/messages', '/profile', '/settings']) expect(links).toContain(href);
+  for (const label of ['My Clients', 'Recipes', 'Appointments', 'Messages', 'Profile', 'Settings']) expect(screen.getByText(label)).toBeInTheDocument();
+  expect(screen.queryByText('Book Appointment')).toBeNull();
+  expect(links).toContain('/rm/dashboard');
+  expect(links.filter(h => h?.startsWith('/health-counselor') || h?.startsWith('/appointments'))).toEqual([]);
+});

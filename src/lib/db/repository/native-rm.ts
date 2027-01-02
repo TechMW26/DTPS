@@ -258,3 +258,27 @@ export async function nativeRmJourney(db:MongoDatabase,actorId:string,clientId:s
   events,plans:planList.reverse(),purchases:purchases.reverse(),notes:noteList,followUps,transfers:transfers.sort((a,b)=>b.at.localeCompare(a.at)),
  };
 }
+
+const APPT_FIELDS=['client','dietitian','healthCounselor','scheduledAt','duration','status','type','createdAt'];
+/** RM, view only: appointments of the clients assigned to this RM, from 30 days ago to 60 days ahead.
+ * Read only: nothing is booked, changed or marked. */
+export async function nativeRmAppointments(db:MongoDatabase,actorId:string,now=new Date()){
+ const actor=await activeUser(db,actorId);
+ if(actor.role!=='rm')throw new NativeDirectoryError('RM access required',403);
+ const clients=(await db.collection('users').where('role','==','client').where('assignedRm','==',actorId).select('firstName','lastName','clientId','dtps_id').get()).docs;
+ const start=new Date(now.getTime()-30*86400000),end=new Date(now.getTime()+60*86400000);
+ const rows:DocumentData[]=[];
+ const ids=clients.map(d=>d.id);
+ for(let i=0;i<ids.length;i+=30){
+  const page=await db.collection('appointments').where('client','in',ids.slice(i,i+30)).where('scheduledAt','>=',start).where('scheduledAt','<=',end).select(...APPT_FIELDS).get();
+  for(const doc of page.docs)rows.push({_id:doc.id,...nativeDates(doc.data()||{})});
+ }
+ const people=await names(db,rows.flatMap(r=>[r.dietitian,r.healthCounselor]));
+ const clientOf=new Map(clients.map(d=>[d.id,{name:fullName(d.data())||'Unnamed client',code:String(d.get('clientId')||d.get('dtps_id')||'')}]));
+ const appointments=rows.map(r=>({
+  _id:String(r._id),scheduledAt:iso(r.scheduledAt),duration:Number(r.duration)||null,status:String(r.status||''),type:String(r.type||''),
+  client:{_id:String(r.client),...(clientOf.get(String(r.client))||{name:'Client',code:''})},
+  dietitian:people.get(r.dietitian)?.name||null,healthCounselor:people.get(r.healthCounselor)?.name||null,
+ })).filter(a=>a.scheduledAt).sort((a,b)=>String(a.scheduledAt).localeCompare(String(b.scheduledAt)));
+ return {success:true,from:start.toISOString(),to:end.toISOString(),appointments};
+}

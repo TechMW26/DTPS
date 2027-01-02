@@ -114,8 +114,11 @@ async function listTeamClientMessages(db:MongoDatabase,userId:string,peer:string
 export async function listAdminClientChat(db:MongoDatabase,actorId:string,clientId:string,role:TeamRole,page:number,limit:number){
  if(!idSchema.safeParse(clientId).success)throw new NativeMessageError('Invalid client ID',400);
  const [actor,client]=await db.getAll(db.collection('users').doc(actorId),db.collection('users').doc(clientId));
- if(!actor.exists||actor.get('role')!=='admin'||actor.get('status')!=='active')throw new NativeMessageError('Admin access required',403);
+ // An admin reads any client's chats; an RM reads only the chats of clients assigned to them. Both are read only (nothing is marked read).
+ const actorRole=actor.get('role');
+ if(!actor.exists||!['admin','rm'].includes(actorRole)||actor.get('status')!=='active')throw new NativeMessageError('Admin access required',403);
  if(!client.exists||client.get('role')!=='client')throw new NativeMessageError('Client not found',404);
+ if(actorRole==='rm'&&client.get('assignedRm')!==actorId)throw new NativeMessageError('This client is not assigned to you',403);
  const ordered=await teamClientMessageIds(db,clientId,role);
  const result=await teamMessagePage(db,ordered,page,limit,actorId,clientId,false);
  const c=client.data()!;

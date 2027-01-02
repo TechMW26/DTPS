@@ -57,6 +57,8 @@ export default function Navbar({ isDarkMode = false }: NavbarProps) {
         return '/dashboard/dietitian';
       case UserRole.CLIENT:
         return '/client-dashboard';
+      case UserRole.RM:
+        return '/rm/dashboard';
       default:
         return '/dashboard';
     }
@@ -254,7 +256,7 @@ export default function Navbar({ isDarkMode = false }: NavbarProps) {
                   <div className="space-y-1">
                     {/* Dashboard */}
                     <Link
-                      href={session.user.role === UserRole.ADMIN ? '/dashboard/admin' : session.user.role === UserRole.CLIENT ? '/client-dashboard' : '/dashboard/dietitian'}
+                      href={getDashboardLink(session.user.role)}
                       className={cn(
                         "flex items-center gap-3 px-3 py-2 rounded-lg text-base font-medium transition-colors",
                         isDarkMode
@@ -300,9 +302,9 @@ export default function Navbar({ isDarkMode = false }: NavbarProps) {
                     )}
 
                     {/* My Clients - Dietitian/Health Counselor */}
-                    {(session.user.role === UserRole.DIETITIAN || session.user.role === UserRole.HEALTH_COUNSELOR) && (
+                    {(session.user.role === UserRole.DIETITIAN || session.user.role === UserRole.HEALTH_COUNSELOR || session.user.role === UserRole.RM) && (
                       <Link
-                        href={session.user.role === UserRole.DIETITIAN ? '/dietician/clients' : '/health-counselor/clients'}
+                        href={session.user.role === UserRole.DIETITIAN ? '/dietician/clients' : session.user.role === UserRole.RM ? '/rm/clients' : '/health-counselor/clients'}
                         className={cn(
                           "flex items-center gap-3 px-3 py-2 rounded-lg text-base font-medium transition-colors",
                           isDarkMode
