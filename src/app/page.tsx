@@ -20,7 +20,7 @@ export default async function Home() {
     case 'health_counselor':
       redirect('/health-counselor/clients');
     case 'rm':
-      redirect('/rm/clients');
+      redirect('/rm/dashboard');
     case 'client':
       redirect('/user');
     default:

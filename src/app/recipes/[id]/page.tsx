@@ -166,6 +166,8 @@ export default function RecipeViewPage() {
   useEffect(() => {
     if (session?.user?.role === 'admin') {
       setBackUrl('/admin/recipes');
+    } else if (session?.user?.role === 'rm') {
+      setBackUrl('/rm/recipes');
     } else {
       setBackUrl('/recipes');
     }

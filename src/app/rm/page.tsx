@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
 
 export default function RmHome() {
-  redirect('/rm/clients');
+  redirect('/rm/dashboard');
 }
